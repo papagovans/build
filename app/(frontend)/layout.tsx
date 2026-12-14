@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Prompt } from "next/font/google";
+import { Inter, Rubik } from "next/font/google";
 import "../globals.css";
 
 const inter = Inter({
@@ -8,8 +8,9 @@ const inter = Inter({
   display: "swap",
 });
 
-const prompt = Prompt({
-  variable: "--font-prompt",
+// Headlines and sub-headlines in Rubik (owner, 2026-12-14); body stays Inter.
+const rubik = Rubik({
+  variable: "--font-rubik",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
 });
@@ -39,7 +40,7 @@ const IMPORT_MAP = JSON.stringify({
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${prompt.variable} h-full antialiased`}>
+    <html lang="en" className={`${inter.variable} ${rubik.variable} h-full antialiased`}>
       <head>
         {/* The 3D viewer and its shadowing add-on share one three.js, which
             reaches both through this map; it must come before either loads. */}

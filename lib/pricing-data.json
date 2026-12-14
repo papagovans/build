@@ -97,21 +97,21 @@
     }
   ],
   "base": {
-    "short": 59822,
-    "long": 59822
+    "short": 60165,
+    "long": 60165
   },
   "baseItems": [
     {
       "code": "BE1",
       "category": "Electricity",
-      "name": "Up to 300 Watt solar system with MPPT solar charger",
+      "name": "800 Watt solar system (2 x 400W panels) with MPPT solar charger",
       "manufacturer": "",
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1288,
+      "retail": 1911,
       "photo": "/api/media/file/elec-solar-400.webp",
-      "whatItIs": "Rooftop solar panels with a smart MPPT charge controller that feeds the house batteries.",
+      "whatItIs": "Two 400-watt rooftop solar panels with a smart MPPT charge controller that feeds the house battery.",
       "whyYouNeedIt": "The sun tops up your batteries every day you're parked, so you can stay off the grid longer."
     },
     {
@@ -130,14 +130,14 @@
     {
       "code": "BE3",
       "category": "Electricity",
-      "name": "460Ah Smart Lithium Iron Phosphate Battery System",
+      "name": "420Ah Smart Lithium Iron Phosphate Battery System",
       "manufacturer": "",
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 6990,
+      "retail": 6710,
       "photo": "/products/el01.webp",
-      "whatItIs": "460 amp hours of lithium iron phosphate storage with a battery monitor, fusing, a main disconnect and all the wiring.",
+      "whatItIs": "420 amp hours of lithium iron phosphate storage with a battery monitor, fusing, a main disconnect and all the wiring.",
       "whyYouNeedIt": "Runs the fridge, fan, lights and outlets for days off the grid, and you can see exactly how much power is left."
     },
     {
@@ -564,7 +564,7 @@
       "model": "",
       "replaces": "BE3",
       "fits": "All",
-      "price": 3311,
+      "price": 3591,
       "photo": "/api/media/file/battery.webp",
       "whatItIs": "920 amp-hours of lithium iron phosphate battery storage, the house power for everything in the van.",
       "whyYouNeedIt": "Enough stored power to run the fridge, lights, fans, cooktop and laptops for days, in a stable battery chemistry that lasts thousands of charges."
@@ -583,16 +583,29 @@
       "whyYouNeedIt": "More stored power for longer stays without sun or shore power."
     },
     {
+      "code": "EL29",
+      "category": "Power",
+      "name": "Second 420Ah lithium battery, added",
+      "manufacturer": "",
+      "model": "",
+      "replaces": null,
+      "fits": "All",
+      "price": 3122,
+      "photo": "/products/el01.webp",
+      "whatItIs": "A second 420Ah lithium iron phosphate battery, wired alongside the first.",
+      "whyYouNeedIt": "Twice the stored power, for longer off-grid stays and running A/C or the cooktop harder."
+    },
+    {
       "code": "SO21",
       "category": "Power",
-      "name": "Additional 200W rooftop solar (500W total)",
+      "name": "Additional 200W rooftop solar (1,000W total)",
       "manufacturer": "",
       "model": "",
       "replaces": null,
       "fits": "All",
       "price": 728,
       "photo": "/api/media/file/elec-solar-400.webp",
-      "whatItIs": "Roof-mounted solar panels rated at 400 watts, wired to charge the house batteries.",
+      "whatItIs": "One more roof-mounted solar panel, 200 watts, wired to charge the house battery.",
       "whyYouNeedIt": "Every sunny hour tops the batteries back up, so you can stay parked off-grid for days instead of hunting for a plug."
     },
     {

@@ -20,11 +20,10 @@
   --color-paper: #fcfaf3;
   --color-line: #e6e0d2;
 
-  /* Inter for running text, Prompt kept for headings. Prompt is a display face
-     and reads tight in paragraphs; Inter was drawn for them. Same split the
-     website uses. */
+  /* Inter for running text, Rubik for every headline and sub-headline
+     (owner, 2026-12-14). */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-prompt), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-rubik), ui-sans-serif, system-ui, sans-serif;
 }
 
 html {
@@ -68,8 +67,11 @@ body::before {
   }
 }
 
-/* Headlines are uppercase across Papago's brand, and set in Prompt. */
-/* Title Case in Prompt with tight tracking, the website's headline style.
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+}
+
+/* Title Case in Rubik with tight tracking.
    It used to be extra-bold capitals, which read as shouting next to the
    site; the calmer face is most of what ties the two together. */
 .brand-heading {

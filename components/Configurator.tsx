@@ -1074,7 +1074,7 @@ function StepVanLength({
 /* Phase 1 (owner, 2026-12-14): only the Sprinter 170 is drawn in SketchUp, so
  * the van step offers only it. The other vans stay in the catalog, so a saved
  * link or a 144 package still opens; they are just not offered. */
-const PHASE1_VANS = ["sprinter-170", "sprinter-170x"];
+const PHASE1_VANS = ["sprinter-170"];
 
 /* The factory's own drive choice: picking it is the AWD, not picking it 2WD. */
 const DRIVETRAIN = new Set(["VO01", "VO02"]);
@@ -1106,7 +1106,7 @@ function FactoryOptions({ van, selected, onToggle }: { van?: VanLength; selected
           return (
             <button key={String(on)} role="radio" aria-checked={checked} onClick={() => !checked && onToggle(awd.id)} className={pill(checked)}>
               <span className="font-semibold text-navy">{on ? "AWD" : "2WD"}</span>
-              <span className="text-steel">{on ? `+${formatPrice(awdPrice)}` : "Included"}</span>
+              <span className="text-steel">{on ? `+${formatPrice(awdPrice)}` : "+$0"}</span>
             </button>
           );
         })}
@@ -1697,7 +1697,7 @@ function ChoiceRow({
           <span className="brand-heading text-lg leading-tight">{piece.name}</span>
           <span className="shrink-0 text-right">
             <span className="block text-sm font-semibold text-navy">
-              {piecePrice(catalog.pricing.layout, piece.code) > 0 ? `+${formatPrice(piecePrice(catalog.pricing.layout, piece.code))}` : "Included"}
+              {piecePrice(catalog.pricing.layout, piece.code) > 0 ? `+${formatPrice(piecePrice(catalog.pricing.layout, piece.code))}` : "+$0"}
             </span>
             <span className="block font-mono text-[11px] text-steel">{piece.code}</span>
           </span>
@@ -2156,7 +2156,7 @@ function StepPackage({
               <h3 className="brand-heading text-xl">{pkg.name}</h3>
               <p className="mt-1 text-sm text-steel">{pkg.tagline}</p>
               <p className="mt-4 text-2xl font-extrabold text-navy">
-                {pkg.priceDelta === 0 ? "Included" : `+${formatPrice(pkg.priceDelta)}`}
+                {pkg.priceDelta === 0 ? "+$0" : `+${formatPrice(pkg.priceDelta)}`}
               </p>
 
               <PackageIconRow defaults={pkg.defaults} />
@@ -2239,7 +2239,7 @@ function ColorSwatch({
         {choice.name}
       </span>
       <span className="block text-[11px] text-steel">
-        {choice.price === 0 ? "Included" : `+${formatPrice(choice.price)}`}
+        {choice.price === 0 ? "+$0" : `+${formatPrice(choice.price)}`}
       </span>
     </button>
   );
@@ -2318,7 +2318,7 @@ function CategorySection({
       </div>
 
       {included.length > 0 && (
-        <OptionGroup title="Included in your build">
+        <OptionGroup title="In your build">
           {included.map((o) => (
             <OptionCard
               key={o.id}
@@ -2530,7 +2530,7 @@ const ELECTRICAL_PACKAGE: Option = {
   whatItIs: "Everything that makes and stores power, installed and wired as one system:",
   list: [
     "2 x 400W rooftop solar panels",
-    "960Ah lithium (LiFePO4) batteries with battery monitor",
+    "420Ah lithium (LiFePO4) battery with battery monitor",
     "MPPT solar charge controller",
     "DC-DC charger, so driving charges the batteries",
     "3000W pure sine wave inverter/charger",
@@ -2571,7 +2571,7 @@ function StepIncluded({ vanLengthId }: { floorPlanId: string; vanLengthId: strin
   return (
     <section>
       <StepHeading
-        eyebrow="Included in the price"
+        eyebrow="In every van"
         title="Equipment"
         blurb={`Every Papago van comes with everything in this first list, whichever layout or package you choose. Together it is ${formatPrice(total)} of the price. Upgrades follow below. Tap a photo for the details.`}
       />
@@ -2667,7 +2667,7 @@ function StepSummary({
                   {label}: <span className="font-semibold">{piece.name}</span>
                 </span>
                 <span className="text-xs text-steel whitespace-nowrap">
-                  {piecePrice(catalog.pricing.layout, piece.code) > 0 ? `+${formatPrice(piecePrice(catalog.pricing.layout, piece.code))}` : "Included"}
+                  {piecePrice(catalog.pricing.layout, piece.code) > 0 ? `+${formatPrice(piecePrice(catalog.pricing.layout, piece.code))}` : "+$0"}
                   <span className="ml-2 font-mono">{piece.code}</span>
                 </span>
               </div>
@@ -2741,7 +2741,7 @@ function StepSummary({
         {/* Everything the price buys: the base options from the workbook, by
             category, less any an upgrade replaces (owner, 2026-10-30). */}
         <div className="mt-8">
-          <h3 className="brand-heading text-xl">Base Options Included In All Vans</h3>
+          <h3 className="brand-heading text-xl">Base Options In Every Van</h3>
           <p className="mt-1 text-sm text-steel">Every item below comes in the price, {base.length} in all.</p>
           {[...new Set(base.map((b) => b.category))].map((c) => (
             <div key={c} className="mt-6">
@@ -2754,7 +2754,7 @@ function StepSummary({
                       {b.name}
                       {(b.manufacturer || b.model) && <span className="font-normal text-steel"> &middot; {[b.manufacturer, b.model].filter(Boolean).join(" ")}</span>}
                     </span>
-                    <span className="text-xs text-steel shrink-0">Included</span>
+                    <span className="text-xs text-steel shrink-0">+$0</span>
                   </li>
                 ))}
               </ul>
@@ -2942,7 +2942,7 @@ function OptionCard({
           </button>
         ) : (
           <span className="shrink-0 rounded border border-black/10 bg-offwhite px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-steel">
-            Included
+            +$0
           </span>
         )}
       </div>
@@ -3097,7 +3097,7 @@ export function Lightbox({
 
           <p className="mt-5 text-sm font-bold text-navy">
             {option.type === "included"
-              ? "Included in your build"
+              ? "+$0, comes in every van"
               : option.type === "upgrade"
                 ? `${formatPrice(option.price)} to upgrade`
                 : `${formatPrice(option.price)} to add`}
