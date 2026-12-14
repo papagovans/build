@@ -55,6 +55,10 @@ export interface Option {
   /** The drawer's two short paragraphs. */
   whatItIs?: string;
   whyYouNeedIt?: string;
+  /** A short bulleted list in the drawer, e.g. what a package is made of. */
+  list?: string[];
+  /** A video to watch, linked from the drawer. */
+  video?: string;
   /** Van sizes this comes on. Undefined = every van. */
   sizes?: VanSize[];
   /** Makes this fits. Undefined = every make. */

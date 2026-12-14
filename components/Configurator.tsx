@@ -316,8 +316,10 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
   const updateLayout = (change: (l: Layout) => Layout) =>
     setBuild((b) => ({ ...b, layout: layoutCode(change(parseLayout(b.layout))) }));
   /* A modular van skips the floor plans; every other van skips the modular steps. */
+  /* Upgrades now share the Equipment page with the included items (owner,
+   * 2026-12-14), so its own step is always skipped. */
   const skips = (i: number) =>
-    modular ? i === PLAN_STEP || i === GALLERY_STEP : MODULAR_STEPS.includes(i);
+    i === UPGRADES_STEP || (modular ? i === PLAN_STEP || i === GALLERY_STEP : MODULAR_STEPS.includes(i));
   const stepFrom = (from: number, dir: 1 | -1) => {
     let next = from + dir;
     while (skips(next)) next += dir;
@@ -374,12 +376,10 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
           className="px-8 py-3 rounded-full bg-gold text-navy text-sm font-semibold hover:bg-gold-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {step === GALLERY_STEP
-            ? "Next: What\u2019s Included"
+            ? "Next: Equipment"
             : step === INCLUDED_STEP
-              ? "Next: Upgrades"
-              : step === UPGRADES_STEP
-                ? "Next: Build Sheet"
-                : "Next"}{" "}
+              ? "Next: Build Sheet"
+              : "Next"}{" "}
           →
         </button>
       )}
@@ -502,7 +502,7 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
           <StepIncluded floorPlanId={build.floorPlanId} vanLengthId={build.vanLengthId} />
         )}
 
-        {step === UPGRADES_STEP && build.floorPlanId && (
+        {step === INCLUDED_STEP && build.floorPlanId && (
           <StepUpgrades
             selected={build.selected}
             vanLengthId={build.vanLengthId}
@@ -865,7 +865,7 @@ function Stepper({
     "Extras",
     "Floor Plan",
     "Layout",
-    "What\u2019s Included",
+    "Equipment",
     "Upgrades",
     "Build Sheet",
   ];
@@ -1413,6 +1413,14 @@ const STAGE_ORBIT: Record<number, string> = {
  * another (the winch needs the bumper) adds both, and dropping the base drops
  * what hangs off it; toggleOption() does that, so this only lists and asks.
  */
+/** The workbook's upgrades that fit this van, minus the van's own options. */
+function upgradesFor(catalog: Catalog, vanLengthId: string | null) {
+  const van = getVanLength(catalog, vanLengthId ?? "");
+  return catalog.options.filter((o) => o.categoryId === UPGRADES_CATEGORY_ID && o.group !== "Van" && fitsVan(o, van));
+}
+/* Grouped the way the workbook groups them, in the order they first appear. */
+const upgradeGroups = (upgrades: Option[]) => [...new Set(upgrades.map((o) => o.group ?? "Upgrades"))];
+
 function StepUpgrades({
   selected,
   vanLengthId,
@@ -1426,19 +1434,17 @@ function StepUpgrades({
 }) {
   const catalog = useCatalog();
   const [expanded, setExpanded] = useState<Option | null>(null);
-  const van = getVanLength(catalog, vanLengthId ?? "");
-  const upgrades = catalog.options.filter((o) => o.categoryId === UPGRADES_CATEGORY_ID && o.group !== "Van" && fitsVan(o, van));
-  /* Grouped the way the workbook groups them, in the order they first appear. */
-  const groups = [...new Set(upgrades.map((o) => o.group ?? "Upgrades"))];
+  const upgrades = upgradesFor(catalog, vanLengthId);
+  const groups = upgradeGroups(upgrades);
   return (
-    <section>
+    <section className="mt-16">
       <StepHeading
         eyebrow={possessive}
         title="Add Upgrades"
         blurb="All optional. Tap a photo for the details, Add to put it in your build; the total updates as you go. Where an upgrade replaces something in the build, the price is the difference."
       />
       {groups.map((g) => (
-        <section key={g} id={anchorOf(g)} className="scroll-mt-[220px] pt-6">
+        <section key={g} id={`up-${anchorOf(g)}`} className="scroll-mt-[260px] pt-6">
           <h2 className="brand-heading text-xl text-navy border-b border-black/10 pb-2 mb-4">{g}</h2>
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {upgrades.filter((o) => (o.group ?? "Upgrades") === g).map((o) => (
@@ -2015,7 +2021,7 @@ function StepGallery({
           onClick={onContinue}
           className="px-10 py-4 rounded-full bg-gold text-navy text-sm font-semibold hover:bg-gold-deep transition-colors"
         >
-          See What’s Included →
+          See the Equipment →
         </button>
       </div>
     </section>
@@ -2484,20 +2490,25 @@ function StepOptions({
  */
 function IncludedNav({ vanLengthId }: { floorPlanId: string; vanLengthId: string | null }) {
   const catalog = useCatalog();
-  const cats = [...new Set(baseItemsFor(catalog, vanLengthId).map((b) => b.category))];
+  const cats = [...new Set(baseItemsFor(catalog, vanLengthId).map((b) => b.category))].map((c) => ({ c, href: anchorOf(c) }));
+  const ups = upgradeGroups(upgradesFor(catalog, vanLengthId)).map((c) => ({ c, href: `up-${anchorOf(c)}` }));
   return (
     <nav aria-label="Categories" className="bg-white/95 backdrop-blur border-b border-black/10">
-      <ul className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex gap-1 overflow-x-auto text-xs">
-        {cats.map((c) => (
-          <li key={c} className="shrink-0">
+      <ul className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-1 overflow-x-auto text-xs">
+        {[...cats, { c: "|", href: "" }, ...ups].map(({ c, href }) =>
+          c === "|" ? (
+            <li key="upgrades" className="shrink-0 pl-3 pr-1 font-bold uppercase tracking-wide text-navy">Upgrades:</li>
+          ) : (
+          <li key={href} className="shrink-0">
             <a
-              href={`#${anchorOf(c)}`}
+              href={`#${href}`}
               className="block px-3 py-1.5 rounded-full whitespace-nowrap font-semibold uppercase tracking-wide text-steel hover:bg-offwhite"
             >
               {c}
             </a>
           </li>
-        ))}
+          ),
+        )}
       </ul>
     </nav>
   );
@@ -2508,6 +2519,29 @@ function IncludedNav({ vanLengthId }: { floorPlanId: string; vanLengthId: string
  * same list in every van, grouped the way the workbook groups it, with the
  * lines for this van's size.
  */
+// ponytail: the list is typed here, not in the workbook; move it there if it changes often.
+const ELECTRICAL_PACKAGE: Option = {
+  id: "electrical-package",
+  categoryId: "Electricity",
+  name: "Electrical Package",
+  type: "included",
+  price: 0,
+  thumb: "/products/elec-solar-600.webp",
+  whatItIs: "Everything that makes and stores power, installed and wired as one system:",
+  list: [
+    "2 x 400W rooftop solar panels",
+    "960Ah lithium (LiFePO4) batteries with battery monitor",
+    "MPPT solar charge controller",
+    "DC-DC charger, so driving charges the batteries",
+    "3000W pure sine wave inverter/charger",
+    "3 x 110V outlets with USB-A and USB-C",
+    "30A shore power inlet and 25' cord",
+    "Fusing, breakers, main disconnect and all wiring",
+  ],
+  whyYouNeedIt: "Run the fridge, fan, lights, cooktop and laptops for days off the grid, refilled by the sun, by driving, or by plugging in.",
+  video: "https://youtu.be/9rOxgPO8khE",
+};
+
 function StepIncluded({ vanLengthId }: { floorPlanId: string; vanLengthId: string | null }) {
   const catalog = useCatalog();
   const [expanded, setExpanded] = useState<Option | null>(null);
@@ -2523,6 +2557,13 @@ function StepIncluded({ vanLengthId }: { floorPlanId: string; vanLengthId: strin
     whatItIs: b.whatItIs,
     whyYouNeedIt: b.whyYouNeedIt,
   }));
+  /* Electrical is one package, not six parts a buyer has no opinion on
+   * (owner, 2026-12-14). It takes the place of the first electrical item. */
+  const elec = items.findIndex((o) => o.categoryId === "Electricity");
+  if (elec >= 0) {
+    items.splice(elec, 0, ELECTRICAL_PACKAGE);
+    for (let i = items.length - 1; i > elec; i--) if (items[i].categoryId === "Electricity") items.splice(i, 1);
+  }
   const van = getVanLength(catalog, vanLengthId ?? "");
   const total = catalog.pricing.base[van?.size === "short" ? "short" : "long"];
   const cats = [...new Set(items.map((b) => b.categoryId))];
@@ -2531,8 +2572,8 @@ function StepIncluded({ vanLengthId }: { floorPlanId: string; vanLengthId: strin
     <section>
       <StepHeading
         eyebrow="Included in the price"
-        title="Base Options Included In All Vans"
-        blurb={`Every Papago van comes with these ${items.length} items, whichever layout or package you choose. Together they are ${formatPrice(total)} of the price. Tap a photo for the details.`}
+        title="Equipment"
+        blurb={`Every Papago van comes with everything in this first list, whichever layout or package you choose. Together it is ${formatPrice(total)} of the price. Upgrades follow below. Tap a photo for the details.`}
       />
       {cats.map((c) => (
         <section key={c} id={anchorOf(c)} className="scroll-mt-[260px] pt-6">
@@ -2993,6 +3034,21 @@ export function Lightbox({
               <h3 className="text-xs font-bold uppercase tracking-widest text-navy">What it is</h3>
               <p className="mt-1 text-[15px] leading-relaxed text-steel">{option.whatItIs}</p>
             </div>
+          )}
+          {option.list && (
+            <ul className="mt-2 list-disc pl-5 space-y-1 text-[15px] leading-relaxed text-steel">
+              {option.list.map((l) => <li key={l}>{l}</li>)}
+            </ul>
+          )}
+          {option.video && (
+            <a
+              href={option.video}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gold text-navy text-sm font-semibold hover:bg-gold-deep"
+            >
+              ▶ Watch: how our solar power works
+            </a>
           )}
           {option.whyYouNeedIt && (
             <div className="mt-4">
