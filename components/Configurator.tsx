@@ -499,14 +499,9 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
         )}
 
         {step === INCLUDED_STEP && build.floorPlanId && (
-          <StepIncluded floorPlanId={build.floorPlanId} vanLengthId={build.vanLengthId} />
-        )}
-
-        {step === INCLUDED_STEP && build.floorPlanId && (
-          <StepUpgrades
-            selected={build.selected}
+          <StepIncluded
             vanLengthId={build.vanLengthId}
-            possessive={possessive}
+            selected={build.selected}
             onToggle={(id) => setBuild((b) => toggleOption(catalog, b, id))}
           />
         )}
@@ -1418,44 +1413,18 @@ function upgradesFor(catalog: Catalog, vanLengthId: string | null) {
   const van = getVanLength(catalog, vanLengthId ?? "");
   return catalog.options.filter((o) => o.categoryId === UPGRADES_CATEGORY_ID && o.group !== "Van" && fitsVan(o, van));
 }
-/* Grouped the way the workbook groups them, in the order they first appear. */
-const upgradeGroups = (upgrades: Option[]) => [...new Set(upgrades.map((o) => o.group ?? "Upgrades"))];
-
-function StepUpgrades({
-  selected,
-  vanLengthId,
-  possessive,
-  onToggle,
-}: {
-  selected: string[];
-  vanLengthId: string | null;
-  possessive: string;
-  onToggle: (id: string) => void;
-}) {
-  const catalog = useCatalog();
-  const [expanded, setExpanded] = useState<Option | null>(null);
-  const upgrades = upgradesFor(catalog, vanLengthId);
-  const groups = upgradeGroups(upgrades);
-  return (
-    <section className="mt-16">
-      <StepHeading
-        eyebrow={possessive}
-        title="Add Upgrades"
-        blurb="All optional. Tap a photo for the details, Add to put it in your build; the total updates as you go. Where an upgrade replaces something in the build, the price is the difference."
-      />
-      {groups.map((g) => (
-        <section key={g} id={`up-${anchorOf(g)}`} className="scroll-mt-[260px] pt-6">
-          <h2 className="brand-heading text-xl text-navy border-b border-black/10 pb-2 mb-4">{g}</h2>
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {upgrades.filter((o) => (o.group ?? "Upgrades") === g).map((o) => (
-              <OptionCard key={o.id} option={o} state="choosable" selected={selected} onToggle={onToggle} onExpand={setExpanded} />
-            ))}
-          </div>
-        </section>
-      ))}
-      {expanded && <Lightbox option={expanded} onClose={() => setExpanded(null)} />}
-    </section>
-  );
+/* One Equipment page (owner, 2026-12-14): each upgrade sits in the same
+ * section as the base items it relates to; groups with no base items
+ * (Roof, Seating and so on) get their own section after them. */
+const UPGRADE_HOME: Record<string, string> = {
+  Power: "Electricity", Climate: "Heating/Cooling", Bathroom: "Plumbing", Water: "Plumbing",
+  Kitchen: "Kitchen", "Sleeping and Storage": "Storage",
+};
+const sectionOf = (o: Option) => { const g = o.group ?? "Upgrades"; return UPGRADE_HOME[g] ?? g; };
+const SECTION_LABEL: Record<string, string> = { Electricity: "Electrical" };
+function equipmentSections(catalog: Catalog, vanLengthId: string | null) {
+  const base = baseItemsFor(catalog, vanLengthId).map((b) => b.category);
+  return [...new Set([...base, ...upgradesFor(catalog, vanLengthId).map(sectionOf)])];
 }
 
 /** Which wizard phase each piece belongs to, for the Show toggles. */
@@ -2490,25 +2459,19 @@ function StepOptions({
  */
 function IncludedNav({ vanLengthId }: { floorPlanId: string; vanLengthId: string | null }) {
   const catalog = useCatalog();
-  const cats = [...new Set(baseItemsFor(catalog, vanLengthId).map((b) => b.category))].map((c) => ({ c, href: anchorOf(c) }));
-  const ups = upgradeGroups(upgradesFor(catalog, vanLengthId)).map((c) => ({ c, href: `up-${anchorOf(c)}` }));
   return (
     <nav aria-label="Categories" className="bg-white/95 backdrop-blur border-b border-black/10">
-      <ul className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-1 overflow-x-auto text-xs">
-        {[...cats, { c: "|", href: "" }, ...ups].map(({ c, href }) =>
-          c === "|" ? (
-            <li key="upgrades" className="shrink-0 pl-3 pr-1 font-bold uppercase tracking-wide text-navy">Upgrades:</li>
-          ) : (
-          <li key={href} className="shrink-0">
+      <ul className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex gap-1 overflow-x-auto text-xs">
+        {equipmentSections(catalog, vanLengthId).map((c) => (
+          <li key={c} className="shrink-0">
             <a
-              href={`#${href}`}
+              href={`#${anchorOf(c)}`}
               className="block px-3 py-1.5 rounded-full whitespace-nowrap font-semibold uppercase tracking-wide text-steel hover:bg-offwhite"
             >
-              {c}
+              {SECTION_LABEL[c] ?? c}
             </a>
           </li>
-          ),
-        )}
+        ))}
       </ul>
     </nav>
   );
@@ -2542,7 +2505,15 @@ const ELECTRICAL_PACKAGE: Option = {
   video: "https://youtu.be/9rOxgPO8khE",
 };
 
-function StepIncluded({ vanLengthId }: { floorPlanId: string; vanLengthId: string | null }) {
+function StepIncluded({
+  vanLengthId,
+  selected,
+  onToggle,
+}: {
+  vanLengthId: string | null;
+  selected: string[];
+  onToggle: (id: string) => void;
+}) {
   const catalog = useCatalog();
   const [expanded, setExpanded] = useState<Option | null>(null);
   const items: Option[] = baseItemsFor(catalog, vanLengthId).map((b) => ({
@@ -2566,21 +2537,25 @@ function StepIncluded({ vanLengthId }: { floorPlanId: string; vanLengthId: strin
   }
   const van = getVanLength(catalog, vanLengthId ?? "");
   const total = catalog.pricing.base[van?.size === "short" ? "short" : "long"];
-  const cats = [...new Set(items.map((b) => b.categoryId))];
+  const upgrades = upgradesFor(catalog, vanLengthId);
+  const sections = equipmentSections(catalog, vanLengthId);
 
   return (
     <section>
       <StepHeading
-        eyebrow="In every van"
+        eyebrow="Equipment"
         title="Equipment"
-        blurb={`Every Papago van comes with everything in this first list, whichever layout or package you choose. Together it is ${formatPrice(total)} of the price. Upgrades follow below. Tap a photo for the details.`}
+        blurb={`Each section starts with what comes in every Papago van at +$0 (${formatPrice(total)} of the price in all), then the upgrades you can add. Tap a photo for the details; the total updates as you go. Where an upgrade replaces something, the price is the difference.`}
       />
-      {cats.map((c) => (
+      {sections.map((c) => (
         <section key={c} id={anchorOf(c)} className="scroll-mt-[260px] pt-6">
-          <h2 className="brand-heading text-xl text-navy border-b border-black/10 pb-2 mb-4">{c}</h2>
+          <h2 className="brand-heading text-xl text-navy border-b border-black/10 pb-2 mb-4">{SECTION_LABEL[c] ?? c}</h2>
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {items.filter((o) => o.categoryId === c).map((o) => (
               <OptionCard key={o.id} option={o} state="included" selected={[]} onToggle={() => {}} onExpand={setExpanded} />
+            ))}
+            {upgrades.filter((o) => sectionOf(o) === c).map((o) => (
+              <OptionCard key={o.id} option={o} state="choosable" selected={selected} onToggle={onToggle} onExpand={setExpanded} />
             ))}
           </div>
         </section>
