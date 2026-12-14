@@ -46,3 +46,6 @@ next-env.d.ts
 
 # SketchUp source drawings: 865 MB, and this repo is public
 /sketchup-drawings/
+
+# Raw SketchUp exports: 70 MB each. Only the processed model in public/models ships
+/floor-plan-exports/
