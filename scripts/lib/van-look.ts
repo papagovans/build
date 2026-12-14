@@ -30,6 +30,14 @@ const WOOD_TEX = { sat: 1.6, dark: 0.72 };
 
 /* metal = metallic, rough = roughness. Order matters: first match wins. */
 function finish(name: string): { metal: number; rough: number } {
+  /* Papago's own finishes (owner, 2026-12-14), named "PV ..." in SketchUp and
+   * taken from the shop's build photos. */
+  if (/^PV /.test(name)) {
+    if (/steel/i.test(name)) return { metal: 1, rough: 0.32 };
+    if (/fabric/i.test(name)) return { metal: 0, rough: 0.97 };
+    if (/floor|stone/i.test(name)) return { metal: 0, rough: 0.55 };
+    return { metal: 0, rough: 0.6 }; // painted cabinets, matte black
+  }
   const n = name.toLowerCase();
   if (/mirror/.test(n)) return { metal: 1, rough: 0.05 };
   if (/chrome|хром|silver|alumin|metal|steel|철재|pewter|gleam|shine/.test(n))
@@ -74,6 +82,9 @@ export async function gradeMaterials(doc: Document) {
     mat.setMetallicFactor(metal).setRoughnessFactor(rough);
 
     const tex = mat.getBaseColorTexture();
+    // PV finishes are already true to the photos, and the bamboo butcher block
+    // matches the shop's own: leave their colour alone.
+    if (/^PV |bamboo/i.test(name)) continue;
     const t = WOOD.test(name) ? WOOD_TEX : TEX;
     // A texture carries its own colour; the factor is only a multiplier on it.
     mat.setBaseColorFactor(tex ? [t.dark, t.dark, t.dark, 1] : deepen(mat.getBaseColorFactor(), simlab));
