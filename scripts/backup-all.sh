@@ -9,17 +9,17 @@
 # A mirror is a full bare clone: every branch, tag and commit, not a snapshot
 # of the working tree. Restore any of them with:
 #
-#   git clone "<vault>/papagovans-build.git" papagovans-build
+#   git clone "<vault>/papagovans-van-builder.git" papagovans-van-builder
 #
 # Run it after anything worth not losing. It is safe to re-run: existing
 # mirrors are fetched rather than recloned.
 set -euo pipefail
 
-VAULT="/Volumes/4TB ExtremePro/Dropbox/SumoLab/Clients/Papago Vans/repo-backups"
+VAULT="/Volumes/4TB ExtremePro/Team Papago Dropbox/Jerry Suhrstedt/Papago/repo-backups"
 # Resolved from this script's own location, so it works from any directory and
 # keeps working if ~/projects is renamed.
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-REPOS=("$HERE/papagovans-build" "$HERE/papagovans-site" "$HERE/papagovans-web")
+REPOS=("$HERE/papagovans-van-builder" "$HERE/papagovans-site" "$HERE/papagovans-web")
 
 if [ ! -d "$VAULT" ]; then
   echo "Vault not mounted: $VAULT" >&2
@@ -47,8 +47,8 @@ for repo in "${REPOS[@]}"; do
 done
 
 # The catalog lives in Neon, not in git, so it needs its own snapshot.
-if [ -d "$HERE/papagovans-build" ]; then
-  BACKUP_DIR="$VAULT/database" npm --prefix "$HERE/papagovans-build" run backup 2>&1 | tail -1
+if [ -d "$HERE/papagovans-van-builder" ]; then
+  BACKUP_DIR="$VAULT/database" npm --prefix "$HERE/papagovans-van-builder" run backup 2>&1 | tail -1
 fi
 
 echo

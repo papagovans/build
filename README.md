@@ -98,7 +98,7 @@ Not customer-facing yet.
 ### Prices come from the master pricing workbook
 
 The single source of truth for every advertised price is
-`papago-master-pricing.xlsx` in Dropbox (`Papago Vans/van build pricing/`,
+`papago-master-pricing.xlsx` in Dropbox (`Team Papago Dropbox/Jerry Suhrstedt/Papago/van build pricing/`,
 owner 2026-10-30): chassis, included options, upgrades, the Sprinter 170
 layout pieces (Beds, Living, Kitchen tabs) and the four packages, each at cost
 plus markup.
@@ -567,11 +567,11 @@ layer 2.
 
 ```bash
 npm run backup:all
-git clone "<vault>/papagovans-build.git" papagovans-build   # to restore
+git clone "<vault>/papagovans-van-builder.git" papagovans-van-builder   # to restore
 ```
 
 `scripts/backup-all.sh` mirrors all three Papago repos and snapshots the
-database into `Dropbox/SumoLab/Clients/Papago Vans/repo-backups/`. A mirror is
+database into `Team Papago Dropbox/Jerry Suhrstedt/Papago/repo-backups/`. A mirror is
 a full bare clone, every branch and every commit, not a copy of the working
 tree, so any of them restores with a plain `git clone`.
 
