@@ -187,30 +187,49 @@ pieces joined by `-`, each yes add-on by `+`. That code is the `?b=` link's
 sixth field, the Build Code in the header, the Build Sheet's subtitle, and
 what HubSpot gets in `papago_floor_plan` for these vans.
 
-The steps: **Bed** (one of five named beds, BD01 to BD05, then a bed cap; only BD01 is drawn, so all five show the Trailhead in 3D for now), **Driver Side** (shower `SHY` or no shower `SHN`,
+The steps: **Bed** (one of five beds with mountain names, always with "The":
+BD01 The Pyrenees, BD02 The Andes, BD03 The Kaibab, BD04 The Basecamp, BD05
+The Everest; owner, 2026-12-14. Then a bed cap, which only the two fixed beds,
+Pyrenees and Andes, have), **Driver Side** (shower `SHY` or no shower `SHN`,
 then a living room that goes with it: `LRSH01`/`LRSH02` with a shower,
 `LRNSH01`/`LRNSH02` without. SHY takes LRSH, SHN takes LRNSH, and the code
 alone says so; no colour tags. A bare `LR01` is reserved for a living room
 that fits either), **Passenger Side** (the kitchenette insert and
 the uppers, with or without microwave; the kitchenette and fold-out table are
-standard), **Extras** (six yes-or-no add-ons, the overhead shelf `OHS1` over the cab seats among them). Floor Plan and Layout are
-skipped; the van quietly takes the first floor plan only because that is
-where the conversion price lives, and every plan costs the same. Pieces have
-no prices yet.
+standard), **Extras** (yes-or-no add-ons: reading lights, soft cabinets,
+garage slide-out, bed windows `WN01`, stove top, cutting board, the overhead
+shelf `OHS1` over the cab seats, and the Pop-Top `PT01`). Floor Plan and
+Layout are skipped; the van quietly takes the first floor plan only because
+that is where the conversion price lives, and every plan costs the same.
+Layout prices come from the workbook's Beds, Living and Kitchen tabs; a code
+it does not list yet (the new ones) is $0.
 
-The model comes from one SketchUp sheet per lineup: the chassis with its bed,
-every other piece laid out in a row beside it.
+**Each bed offers only the pieces drawn for it** (`beds` on each piece in
+`lib/modules.ts`). Some pieces come in a size per bed: the counter is PK01 on
+the Pyrenees, PK02 (short) on the Kaibab and PK03 on the other three, and the
+inserts and uppers follow their counter. Buyers see the same name; the code
+says which size. Changing the bed drops any pick the new bed has no room for.
+
+The models come from one SketchUp master, `Interior Floor Plans Website
+Builder (Master File) v3.skp` in `Team Papago Dropbox/Jerry Suhrstedt/Papago/
+Van Builder App/sketchup-drawings/2027 Floor Plans/`: five sheets, one per
+bed, each the van and its bed, then rows for the driver side, passenger side
+and extras. Hide the **Labels** tag, export the whole file as one .glb into
+`floor-plan-exports/` (gitignored: 70 MB), then:
 
 ```bash
-npm run modular-models -- "<Papago Builder - 1st bed option>.glb" public/models/sprinter-170-lineup-1.glb
+npm run modular-models -- "floor-plan-exports/<Master File> v3.glb" public/models
 ```
 
-Each piece on the sheet is a SketchUp component named with its code
-(`PK01-KITCHENETTE`, `S170-MERCEDES SPRINTER 170` for the chassis; the code
-is everything before the first dash or space), and the script matches on that
-name. Where each piece goes in the van is the table at the top of
-`scripts/modular-models.ts`; a new piece needs one line there or it is left
-out with a warning (`DEBUG=1` prints every piece). Each piece gets
+which writes `public/models/sprinter-170-BD01.glb` to `-BD05.glb`. Each piece
+is a SketchUp component whose Definition is named code first
+(`PI01-Drawers`; the code is everything before the first dash or space) with
+the customer description in its Description. Where each piece goes is a rule
+per code family in `PLACE` at the top of `scripts/modular-models.ts`, measured
+from that bed's front edge and its own counter; a new family needs one line
+there or it is left out with a warning (`DEBUG=1` prints every piece). On the
+four longer beds the shower plus a living room reaches about 30 cm past the
+back of the cab seats: that is how they are drawn. Each piece gets
 `<code>-in` (drops in from above and settles) and `<code>-out`, and the
 viewer runs several at once, so changing one choice only moves that piece.
 

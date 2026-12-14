@@ -1,205 +1,274 @@
 /**
- * Turns a SketchUp lineup sheet into the web model for the modular steps.
+ * Turns the SketchUp master sheet into one web model per bed.
  *
- *   npm run modular-models -- "<Papago Builder - 1st bed option>.glb" public/models/sprinter-170-lineup-1.glb
+ *   npm run modular-models -- "<Master File> v3.glb" public/models
  *
- * The sheet (owner, 2026-10-26) lays every piece out in a row beside the
- * chassis, each piece a SketchUp component named with its code
- * ("PK01-KITCHENETTE"; owner, 2026-10-27). The code is the part of the name
- * before the first dash or space. Codes are the team's
- * (claude.ai/artifact/YX4sDowV5Siyscyhn7sTSS), without the "S170-" prefix.
+ * writes public/models/sprinter-170-BD01.glb to -BD05.glb.
+ *
+ * The master (owner, 2026-12-14) has five sheets, one per bed, stacked down
+ * the page. Each sheet is four rows: the van and its bed, then the driver
+ * side, the passenger side and the extras, every piece a SketchUp component
+ * named with its code first ("PI01-Drawers"; the code is everything before
+ * the first dash or space, the exporter appends "_<instance>"). Labels sit on
+ * a hidden tag and export as empty nodes, which are dropped.
  *
  * Every piece moves to where it is installed and is baked two animations:
  * "<code>-in" drops it into the van from above and settles it, and
- * "<code>-out" lifts it out and away. The van has no roof in the cutaway,
- * so nothing passes through anything. Every piece starts hidden.
+ * "<code>-out" lifts it out and away. The van has no roof in the cutaway, so
+ * nothing passes through anything. Every piece starts hidden; the bed travels
+ * with the chassis, since each model has exactly one.
  *
- * ponytail: where each piece is installed is measured from lineup 1's
- * chassis (the table below). A different chassis needs it re-measured; a new
- * piece needs one line in it, or it is left out with a warning. DEBUG=1
- * prints every piece's box.
+ * Output is in the frame of the October lineup sheet (lineup 1, which was
+ * the Pyrenees), so the site's camera and garage-tray dots carry over:
+ * floor at y 0.117, the van's centre line at z -1.364, the driver-side wall
+ * at z -2.240, the passenger wall at z -0.462, the rear of the van at x 0.025
+ * and the cab seats at x 4.42 to 5.09.
+ *
+ * ponytail: where a piece goes is a rule per code (PLACE below), measured on
+ * this chassis. A new piece needs one line there or it is left out with a
+ * warning; a different chassis needs the numbers re-measured. DEBUG=1 prints
+ * every piece's box.
  */
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Node, NodeIO } from "@gltf-transform/core";
+import { type Document, type Node, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { getBounds } from "@gltf-transform/functions";
 import { compressForWeb, gradeMaterials } from "./lib/van-look.ts";
 
-const [input, output] = process.argv.slice(2);
-if (!input || !output) {
-  console.error('usage: npm run modular-models -- "<export>.glb" <out>.glb');
+const [input, outDir] = process.argv.slice(2);
+if (!input || !outDir) {
+  console.error('usage: npm run modular-models -- "<master>.glb" public/models');
   process.exit(1);
 }
 
-/* The chassis, measured on lineup 1. The bed is part of it (one bed so far):
- * its front face is at x 1.64. A bed cap is 13 mm thick and sits on that
- * face, so every cabinet line starts at 1.653. The passenger wall is z -0.46;
- * passenger pieces are drawn with their backs at z 4.62 on the sheet. */
-const BED_FRONT = 1.64;
-const LINE_START = 1.653;
-const BED_MID = 0.875;
-const PS_SHIFT = -0.46 - 4.62;
-const SHOWER = 1.155; // SHY's width; the LRSH living rooms start after it
-const TALL = 0.609; // SHN's width; the LRNSH ones after it
-/* Middle of the two cab seats, front to back (the chassis draws them at x
- * 4.42 to 5.09). */
+/* The van frame (see the header). */
+const FLOOR = 0.117;
+const VAN_REAR = 0.025;
+const CENTRE = -1.364;
+const DS_WALL = -2.24;
+const PS_WALL = -0.462;
+const BED_REAR = 0.08; // every bed's back edge, 55 mm in from the rear doors
+const CAB = 4.42; // the back of the cab seats
 const SEATS_MID = 4.755;
-/* Middle of the kitchenette's insert bay, and of its sink, in the van. */
-const BAY_MID = LINE_START + (13.885 - 13.238);
-const SINK_MID = LINE_START + (14.8085 - 13.238);
+/* Where each counter's insert bay is centred, from its own start: measured
+ * off the dividers inside each one. The long counter has a 381 mm cabinet
+ * before its bay; the others start with the bay. */
+const BAY_MID: Record<string, number> = { PK01: 0.6475, PK02: 0.1905, PK03: 0.381 };
+const SINK_FROM_END = 0.2585; // the same on all three counters
 
-type Side = "DS" | "PS";
-/* code: [side, where its left edge goes in the van]. Or `mid` to centre the
- * piece on a point instead. */
-const PIECES: Record<string, { side: Side; at?: number; mid?: number }> = {
-  BC01: { side: "DS", at: BED_FRONT },
-  BC02: { side: "DS", at: BED_FRONT },
-  SHY: { side: "DS", at: LINE_START },
-  SHN: { side: "DS", at: LINE_START },
-  LRSH01: { side: "DS", at: LINE_START + SHOWER },
-  LRSH02: { side: "DS", at: LINE_START + SHOWER },
-  LRNSH01: { side: "DS", at: LINE_START + TALL },
-  LRNSH02: { side: "DS", at: LINE_START + TALL },
-  SS01: { side: "DS", at: BED_FRONT - 0.02 - 1.549 }, // under the bed, front edge just inside it
-  SC01: { side: "DS", mid: BED_MID }, // the pair
-  OC01: { side: "DS", mid: BED_MID },
-  OHS1: { side: "DS", mid: SEATS_MID }, // over the cab seats; drawn centred across the van already
-  PK01: { side: "PS", at: LINE_START },
-  PI01: { side: "PS", mid: BAY_MID },
-  PI02: { side: "PS", mid: BAY_MID },
-  ST01: { side: "PS", mid: BAY_MID }, // drops into the counter over the insert
-  CB01: { side: "PS", mid: SINK_MID },
-  FT01: { side: "PS", at: LINE_START + 1.828 }, // hinged to the galley's door end
-  PU02: { side: "PS", at: LINE_START },
-  PU01: { side: "PS", at: LINE_START }, // the set with the microwave
+type Box = { min: number[]; max: number[] };
+type Sheet = {
+  bed: string;
+  bedLen: number;
+  bedFront: number;
+  lineStart: number;
+  width: (code: string) => number;
+  counter: { code: string; len: number };
 };
-/* How high above its place a piece appears, and how long the moves take. */
+/* code -> where its left (rear) edge goes in the van, or its middle. */
+const PLACE: Record<string, (s: Sheet, w: number) => { at?: number; mid?: number }> = {
+  BC: (s) => ({ at: s.bedFront }),
+  SH: (s) => ({ at: s.lineStart }),
+  LRSH: (s) => ({ at: s.lineStart + s.width("SHY") }),
+  LRNSH: (s) => ({ at: s.lineStart + s.width("SHN") }),
+  PK: (s) => ({ at: s.lineStart }),
+  PI: (s) => ({ mid: s.lineStart + BAY_MID[s.counter.code] }),
+  // Uppers end at the cab, just short of the overhead shelf, on every bed.
+  PU: (_, w) => ({ at: CAB + 0.012 - w }),
+  FT: (s) => ({ at: s.lineStart + s.counter.len }), // hinged to the counter's far end
+  // Drops into the counter over the insert, kept 30 mm in from its start.
+  ST: (s, w) => ({ mid: s.lineStart + Math.max(BAY_MID[s.counter.code], w / 2 + 0.03) }),
+  CB: (s) => ({ mid: s.lineStart + s.counter.len - SINK_FROM_END }),
+  SC: (s) => ({ mid: BED_REAR + s.bedLen / 2 }),
+  OC: (s) => ({ mid: BED_REAR + s.bedLen / 2 }),
+  WN: (s) => ({ mid: BED_REAR + s.bedLen / 2 }),
+  SS: () => ({ at: 0.071 }), // under the bed, rear edge just inside the doors
+  OHS: () => ({ mid: SEATS_MID }),
+  PT: (_, w) => ({ at: CAB - w }), // front edge at the back of the cab
+};
+const family = (code: string) => /^(LRN?SH|[A-Z]+?)(?=\d)|^SH/.exec(code)![0];
+
+/* Start and end at rest speed, no overshoot: same curves as before. */
 const DROP = 1.4;
 const IN_SECONDS = 1.3;
 const OUT_SECONDS = 0.7;
 const FPS = 30;
-
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-const doc = await io.read(input);
-await gradeMaterials(doc);
-
-const scene = doc.getRoot().listScenes()[0];
-type Part = { n: Node; min: number[]; max: number[] };
-const box = (ls: Part[]) => ({
-  min: [0, 1, 2].map((k) => Math.min(...ls.map((l) => l.min[k]))),
-  max: [0, 1, 2].map((k) => Math.max(...ls.map((l) => l.max[k]))),
-});
-
-/* Every piece is a SketchUp component whose name starts with its code
- * ("PK01-KITCHENETTE", "S170-MERCEDES SPRINTER 170"); the exporter appends
- * "_<instance>". Each is lifted out of the export's nesting with its world
- * transform baked in, so the rest of this script works in sheet space. */
-const codeOf = (name: string) => /^([A-Z]+\d+|SH[YN])(?=[-_ ]|$)/.exec(name)?.[1];
-const named: { code: string; n: Node }[] = [];
-scene.traverse((n) => {
-  const code = codeOf(n.getName());
-  if (!code || named.some((p) => p.n !== n && isAncestor(p.n, n))) return;
-  named.push({ code, n });
-});
-function isAncestor(a: Node, n: Node): boolean {
-  for (let p = n.getParentNode(); p; p = p.getParentNode()) if (p === a) return true;
-  return false;
-}
-const byCode = new Map<string, Part[]>();
-const chassis: Part[] = [];
-for (const { code, n } of [...named]) {
-  const part = { n, ...getBounds(n) };
-  const m = n.getWorldMatrix();
-  n.getParentNode()?.removeChild(n);
-  n.setMatrix(m);
-  scene.addChild(n);
-  if (process.env.DEBUG) console.log(code, part.min.map((v) => v.toFixed(3)), part.max.map((v) => v.toFixed(3)));
-  // The chassis and its one bed travel together until there is a second bed.
-  if (code === "S170" || code === "BD01") chassis.push(part);
-  else if (code === "SS01") {
-    // Two trays in one component, and each slides on its own: split them.
-    byCode.set(
-      code,
-      n.listChildren().map((k) => {
-        const km = k.getWorldMatrix();
-        n.removeChild(k);
-        k.setMatrix(km);
-        scene.addChild(k);
-        named.push({ code, n: k });
-        return { n: k, ...getBounds(k) };
-      }),
-    );
-  } else if (PIECES[code]) byCode.set(code, [part]);
-  else {
-    console.warn(`${code}: no install position in PIECES yet, left out`);
-    n.dispose();
-  }
-}
-// Whatever is left (the coloured dots, the OR labels) is sheet furniture.
-for (const n of scene.listChildren()) if (!named.some((p) => p.n === n)) n.dispose();
-if (!chassis.length) throw new Error("no chassis (a component named S170-...) found");
-const missing = Object.keys(PIECES).filter((c) => !byCode.has(c));
-if (missing.length) throw new Error(`pieces not found on the sheet: ${missing.join(", ")}`);
-
-/* Each piece goes inside two new nodes. The outer one sits at the piece's
- * installed centre, so a hidden piece (scale 0) collapses onto its own spot
- * rather than somewhere down the sheet; the inner one carries the move. The
- * export is flat (every part a child of the scene, no rotation), so a move is
- * a plain translation. */
-const pieces: { code: string; wrapper: Node; inner: Node; rest: number[] }[] = [];
-for (const [code, ls] of byCode) {
-  const p = PIECES[code];
-  const b = box(ls);
-  const width = b.max[0] - b.min[0];
-  const dx = (p.at ?? p.mid! - width / 2) - b.min[0];
-  const dz = p.side === "PS" ? PS_SHIFT : 0;
-  const rest = [b.min[0] + dx + width / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2 + dz];
-  const wrapper = doc.createNode(code).setTranslation(rest as [number, number, number]).setScale([0, 0, 0]);
-  const inner = doc.createNode(`${code} offset`).setTranslation([dx - rest[0], -rest[1], dz - rest[2]]);
-  for (const l of ls) {
-    scene.removeChild(l.n);
-    inner.addChild(l.n);
-  }
-  scene.addChild(wrapper.addChild(inner));
-  pieces.push({ code, wrapper, inner, rest });
-  console.log(`${code}: ${ls.length} parts, ${width.toFixed(2)} m, x ${(b.min[0] + dx).toFixed(3)}`);
-}
-const ch = doc.createNode("Chassis - Sprinter 170");
-for (const l of chassis) {
-  scene.removeChild(l.n);
-  ch.addChild(l.n);
-}
-scene.addChild(ch);
-
-const buffer = doc.getRoot().listBuffers()[0];
-const acc = (type: "SCALAR" | "VEC3", arr: number[]) =>
-  doc.createAccessor().setType(type).setArray(new Float32Array(arr)).setBuffer(buffer);
-/* Start and end at rest speed, no overshoot: same curves as the bed swaps. */
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const settle = (t: number) => 1 - (1 - t) ** 4;
 const arrive = (t: number) => easeInOut(t) * 0.35 + settle(t) * 0.65;
 
-/** height(t) is the lift above the installed spot, 0..1 of DROP. */
-function clip(name: string, wrapper: Node, rest: number[], seconds: number, lift: (t: number) => number, shown: number[]) {
-  const n = Math.round(seconds * FPS);
-  const times = Array.from({ length: n + 1 }, (_, i) => (i / n) * seconds);
-  const path = times.flatMap((t) => [rest[0], rest[1] + DROP * lift(t / seconds), rest[2]]);
-  const anim = doc.createAnimation(name);
-  const move = doc.createAnimationSampler().setInput(acc("SCALAR", times)).setOutput(acc("VEC3", path)).setInterpolation("LINEAR");
-  // Switched with STEP, so a piece never grows or shrinks on screen.
-  const vis = doc
-    .createAnimationSampler()
-    .setInput(acc("SCALAR", [0, seconds]))
-    .setOutput(acc("VEC3", shown.flatMap((s) => [s, s, s])))
-    .setInterpolation("STEP");
-  anim.addSampler(move).addChannel(doc.createAnimationChannel().setTargetNode(wrapper).setTargetPath("translation").setSampler(move));
-  anim.addSampler(vis).addChannel(doc.createAnimationChannel().setTargetNode(wrapper).setTargetPath("scale").setSampler(vis));
+const codeOf = (name: string) => /^([A-Z]+\d+|SH[YN])(?=[-_ ]|$)/.exec(name)?.[1];
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+
+/* Pass 1: read the master once to find the sheets: a chassis per sheet, and
+ * which pieces sit in its rows. Each sheet is then built from its own read of
+ * the file, so the five outputs never share a node. */
+const master = await io.read(input);
+const all: { code: string; box: Box }[] = [];
+eachPiece(master, (code, n) => all.push({ code, box: getBounds(n) }));
+const chassisZ = all.filter((p) => p.code === "S170").map((p) => p.box.min[2]).sort((a, b) => a - b);
+if (chassisZ.length < 1) throw new Error("no chassis (a component named S170-...) found");
+/** The sheet a piece belongs to: the nearest chassis above it on the page. */
+const sheetOf = (b: Box) => chassisZ.filter((z) => z <= b.min[2] + 1).pop()!;
+
+for (const z0 of chassisZ) {
+  const doc = await io.read(input);
+  await gradeMaterials(doc);
+  const scene = doc.getRoot().listScenes()[0];
+
+  type Part = { code: string; n: Node; box: Box };
+  const parts: Part[] = [];
+  eachPiece(doc, (code, n) => {
+    const box = getBounds(n);
+    if (sheetOf(box) === z0) parts.push({ code, n, box });
+  });
+  // Lift every piece out of the export's nesting with its world transform
+  // baked in, then drop everything else: other sheets, labels, markers.
+  for (const p of parts) {
+    const m = p.n.getWorldMatrix();
+    p.n.getParentNode()?.removeChild(p.n);
+    p.n.setMatrix(m);
+  }
+  for (const n of scene.listChildren()) n.dispose();
+  for (const p of parts) scene.addChild(p.n);
+
+  const one = (pred: (c: string) => boolean, what: string) => {
+    const p = parts.find((x) => pred(x.code));
+    if (!p) throw new Error(`sheet at z ${z0.toFixed(1)}: no ${what}`);
+    return p;
+  };
+  const chassis = one((c) => c === "S170", "chassis");
+  const bed = one((c) => /^BD\d/.test(c), "bed");
+  const counter = one((c) => /^PK\d/.test(c), "kitchenette counter");
+  const len = (b: Box) => b.max[0] - b.min[0];
+  const caps = parts.some((p) => /^BC\d/.test(p.code));
+  const bedLen = len(bed.box);
+  const bedFront = BED_REAR + bedLen;
+  const s: Sheet = {
+    bed: bed.code,
+    bedLen,
+    bedFront,
+    lineStart: bedFront + (caps ? len(one((c) => /^BC\d/.test(c), "bed cap").box) : 0),
+    width: (code) => len(one((c) => c === code, code).box),
+    counter: { code: counter.code, len: len(counter.box) },
+  };
+
+  /* Rows, by distance below the chassis on the sheet, and the z each row's
+   * reference line maps to: driver pieces stand with their backs on the
+   * driver wall, passenger pieces with their backs on the passenger wall,
+   * and the extras row is drawn across the van about the overhead shelf. */
+  const row = (b: Box) => {
+    const d = b.min[2] - z0;
+    return d < 3 ? "van" : d < 10 ? "ds" : d < 16 ? "ps" : "ex";
+  };
+  const rowParts = (r: string) => parts.filter((p) => row(p.box) === r);
+  const dsBack = Math.min(...rowParts("ds").map((p) => p.box.min[2]));
+  const psBack = Math.max(...rowParts("ps").filter((p) => /^PI\d/.test(p.code)).map((p) => p.box.max[2]));
+  const exMid = (() => {
+    const b = one((c) => c === "OHS1", "overhead shelf").box;
+    return (b.min[2] + b.max[2]) / 2;
+  })();
+  const vanMid = (chassis.box.min[2] + chassis.box.max[2]) / 2;
+  const dz = { van: CENTRE - vanMid, ds: DS_WALL - dsBack, ps: PS_WALL - psBack, ex: CENTRE + 0.013 - exMid };
+  const dy = FLOOR - bed.box.min[1];
+
+  /* The chassis and its bed: one node, always shown. */
+  const ch = doc.createNode("Chassis - Sprinter 170");
+  scene.addChild(ch);
+  const move = (p: Part, dx: number, dzz: number, to: Node) => {
+    scene.removeChild(p.n);
+    p.n.setTranslation(add(p.n.getTranslation(), [dx, dy, dzz]));
+    to.addChild(p.n);
+  };
+  move(chassis, VAN_REAR - chassis.box.min[0], dz.van, ch);
+  move(bed, BED_REAR - bed.box.min[0], dz.van, ch);
+
+  /* The garage slide-out's two trays are its children: lift them out now,
+   * in sheet space, so each can slide on its own (splitTrays). */
+  const ssPart = parts.find((p) => p.code === "SS01");
+  const trays = (ssPart?.n.listChildren() ?? []).map((k) => {
+    const m = k.getWorldMatrix();
+    ssPart!.n.removeChild(k);
+    return k.setMatrix(m);
+  });
+
+  /* Every other piece goes inside two new nodes. The outer one sits at the
+   * piece's installed centre, so a hidden piece (scale 0) collapses onto its
+   * own spot rather than somewhere down the sheet; the inner one carries the
+   * move. The export is flat and unrotated, so a move is a translation. */
+  const pieces: { code: string; wrapper: Node; inner: Node; rest: number[]; part: Part }[] = [];
+  for (const p of parts) {
+    if (p === chassis || p === bed) continue;
+    const rule = PLACE[family(p.code)];
+    if (!rule) {
+      console.warn(`${s.bed} ${p.code}: no install position in PLACE yet, left out`);
+      p.n.dispose();
+      continue;
+    }
+    const w = len(p.box);
+    const r = rule(s, w);
+    const dx = (r.at ?? r.mid! - w / 2) - p.box.min[0];
+    const dzz = dz[row(p.box) as keyof typeof dz];
+    const rest = [p.box.min[0] + dx + w / 2, (p.box.min[1] + p.box.max[1]) / 2 + dy, (p.box.min[2] + p.box.max[2]) / 2 + dzz];
+    const wrapper = doc.createNode(p.code).setTranslation(rest as [number, number, number]).setScale([0, 0, 0]);
+    const inner = doc.createNode(`${p.code} offset`).setTranslation([dx - rest[0], dy - rest[1], dzz - rest[2]]);
+    scene.removeChild(p.n);
+    scene.addChild(wrapper.addChild(inner.addChild(p.n)));
+    pieces.push({ code: p.code, wrapper, inner, rest, part: p });
+    if (process.env.DEBUG) console.log(`  ${p.code}: x ${(p.box.min[0] + dx).toFixed(3)} to ${(p.box.max[0] + dx).toFixed(3)}, z ${(p.box.min[2] + dzz).toFixed(3)} to ${(p.box.max[2] + dzz).toFixed(3)}`);
+  }
+  const dupes = pieces.map((p) => p.code).filter((c, i, a) => a.indexOf(c) !== i);
+  if (dupes.length) throw new Error(`${s.bed}: drawn twice on one sheet: ${dupes.join(", ")}`);
+  animate(doc, pieces);
+  splitTrays(doc, pieces, trays);
+
+  const graded = join(mkdtempSync(join(tmpdir(), "modular-models-")), "graded.glb");
+  await io.write(graded, doc);
+  const out = join(outDir, `sprinter-170-${s.bed}.glb`);
+  compressForWeb(graded, out);
+  console.log(`${out}: ${s.bed}, bed ${bedLen.toFixed(3)} m, line starts x ${s.lineStart.toFixed(3)}, ${pieces.length} pieces: ${pieces.map((p) => p.code).join(" ")}`);
 }
-for (const { code, wrapper, rest } of pieces) {
-  clip(`${code}-in`, wrapper, rest, IN_SECONDS, (k) => 1 - arrive(k), [1, 1]);
-  clip(`${code}-out`, wrapper, rest, OUT_SECONDS, easeInOut, [1, 0]);
+
+function eachPiece(doc: Document, fn: (code: string, n: Node) => void) {
+  const found: Node[] = [];
+  doc.getRoot().listScenes()[0].traverse((n) => {
+    const code = codeOf(n.getName());
+    if (!code) return;
+    for (let p = n.getParentNode(); p; p = p.getParentNode()) if (found.includes(p)) return;
+    found.push(n);
+    fn(code, n);
+  });
+}
+function add(a: number[], b: number[]) {
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]] as [number, number, number];
+}
+
+function accessor(doc: Document, type: "SCALAR" | "VEC3", arr: number[]) {
+  return doc.createAccessor().setType(type).setArray(new Float32Array(arr)).setBuffer(doc.getRoot().listBuffers()[0]);
+}
+function animate(doc: Document, pieces: { code: string; wrapper: Node; rest: number[] }[]) {
+  /** lift(t) is the height above the installed spot, 0..1 of DROP. */
+  const clip = (name: string, wrapper: Node, rest: number[], seconds: number, lift: (t: number) => number, shown: number[]) => {
+    const n = Math.round(seconds * FPS);
+    const times = Array.from({ length: n + 1 }, (_, i) => (i / n) * seconds);
+    const path = times.flatMap((t) => [rest[0], rest[1] + DROP * lift(t / seconds), rest[2]]);
+    const anim = doc.createAnimation(name);
+    const mv = doc.createAnimationSampler().setInput(accessor(doc, "SCALAR", times)).setOutput(accessor(doc, "VEC3", path)).setInterpolation("LINEAR");
+    // Switched with STEP, so a piece never grows or shrinks on screen.
+    const vis = doc
+      .createAnimationSampler()
+      .setInput(accessor(doc, "SCALAR", [0, seconds]))
+      .setOutput(accessor(doc, "VEC3", shown.flatMap((x) => [x, x, x])))
+      .setInterpolation("STEP");
+    anim.addSampler(mv).addChannel(doc.createAnimationChannel().setTargetNode(wrapper).setTargetPath("translation").setSampler(mv));
+    anim.addSampler(vis).addChannel(doc.createAnimationChannel().setTargetNode(wrapper).setTargetPath("scale").setSampler(vis));
+  };
+  for (const { code, wrapper, rest } of pieces) {
+    clip(`${code}-in`, wrapper, rest, IN_SECONDS, (k) => 1 - arrive(k), [1, 1]);
+    clip(`${code}-out`, wrapper, rest, OUT_SECONDS, easeInOut, [1, 0]);
+  }
 }
 
 /* The rear garage slide-out holds two trays, and each opens on its own:
@@ -207,30 +276,30 @@ for (const { code, wrapper, rest } of pieces) {
  * slowly, and "SS01-<n>-close" brings it home (owner, 2026-10-27). Tray 1 is
  * the one against the driver-side wall. Each moves its own node inside the
  * piece, so they never fight each other or the piece's -in and -out. The
- * site puts a dot on each tray to play them; its positions are printed here. */
-const SLIDE = 0.7;
-const SLIDE_SECONDS = 2.4;
-const ss = pieces.find((p) => p.code === "SS01")!;
-const trays = [...byCode.get("SS01")!].sort((a, b) => a.min[2] - b.min[2]);
-const n = Math.round(SLIDE_SECONDS * FPS);
-const times = Array.from({ length: n + 1 }, (_, i) => (i / n) * SLIDE_SECONDS);
-trays.forEach((t, i) => {
-  const slider = doc.createNode(`SS01 tray ${i + 1}`);
-  ss.inner.removeChild(t.n);
-  ss.inner.addChild(slider.addChild(t.n));
-  const length = t.max[0] - t.min[0];
-  for (const [name, out] of [["open", (k: number) => k], ["close", (k: number) => 1 - k]] as const) {
-    const path = times.flatMap((k) => [-SLIDE * length * out(easeInOut(k / SLIDE_SECONDS)), 0, 0]);
-    const s = doc.createAnimationSampler().setInput(acc("SCALAR", times)).setOutput(acc("VEC3", path)).setInterpolation("LINEAR");
-    doc
-      .createAnimation(`SS01-${i + 1}-${name}`)
-      .addSampler(s)
-      .addChannel(doc.createAnimationChannel().setTargetNode(slider).setTargetPath("translation").setSampler(s));
-  }
-  const back = BED_FRONT - 0.02 - 1.549; // SS01's installed rear edge, from PIECES
-  console.log(`SS01 tray ${i + 1}: slides ${(SLIDE * length).toFixed(2)} m; rear edge x ${back.toFixed(3)} y ${t.max[1].toFixed(3)} z ${((t.min[2] + t.max[2]) / 2).toFixed(3)}`);
-});
-const graded = process.env.GRADED_OUT ?? join(mkdtempSync(join(tmpdir(), "modular-models-")), "graded.glb");
-await io.write(graded, doc);
-compressForWeb(graded, output);
-console.log(`${output} written: ${pieces.length} pieces`);
+ * site puts a dot on each tray (TRAYS in Configurator.tsx); its positions
+ * are printed here. */
+function splitTrays(doc: Document, pieces: { code: string; inner: Node }[], trayNodes: Node[]) {
+  const ss = pieces.find((p) => p.code === "SS01");
+  if (!ss) return;
+  const SLIDE = 0.7;
+  const SECONDS = 2.4;
+  const n = Math.round(SECONDS * FPS);
+  const times = Array.from({ length: n + 1 }, (_, i) => (i / n) * SECONDS);
+  const trays = trayNodes
+    .map((k) => ({ k, b: getBounds(k) }))
+    .sort((a, b) => a.b.min[2] - b.b.min[2]);
+  trays.forEach(({ k, b }, i) => {
+    const slider = doc.createNode(`SS01 tray ${i + 1}`);
+    ss.inner.addChild(slider.addChild(k));
+    const length = b.max[0] - b.min[0];
+    for (const [name, out] of [["open", (t: number) => t], ["close", (t: number) => 1 - t]] as const) {
+      const path = times.flatMap((t) => [-SLIDE * length * out(easeInOut(t / SECONDS)), 0, 0]);
+      const smp = doc.createAnimationSampler().setInput(accessor(doc, "SCALAR", times)).setOutput(accessor(doc, "VEC3", path)).setInterpolation("LINEAR");
+      doc
+        .createAnimation(`SS01-${i + 1}-${name}`)
+        .addSampler(smp)
+        .addChannel(doc.createAnimationChannel().setTargetNode(slider).setTargetPath("translation").setSampler(smp));
+    }
+    console.log(`  SS01 tray ${i + 1}: slides ${(SLIDE * length).toFixed(3)} m`);
+  });
+}

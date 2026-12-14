@@ -5,13 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import Script from "next/script";
 import {
-  EXTRAS,
   type Layout,
   type Piece,
   SLOTS,
   type Slot,
-  STANDARD,
-  STANDARD_PIECES,
+  extrasFor,
   fullCode,
   isModular,
   layoutCode,
@@ -22,7 +20,9 @@ import {
   parseLayout,
   pick,
   piecePrice,
+  piecesFor,
   slot,
+  standardFor,
   toggleExtra,
 } from "@/lib/modules";
 import { UPGRADES_CATEGORY_ID } from "@/lib/upgrades";
@@ -316,7 +316,7 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
       : i === INTRO_STEP
         ? isValidCustomer(customer)
         : i === BED_STEP
-          ? Boolean(layout.picks.BC)
+          ? Boolean(layout.picks.BC || !piecesFor("BC", layout).length)
           : i === DRIVER_STEP
             ? Boolean(layout.picks.SH && layout.picks.LR)
             : i === PASSENGER_STEP
@@ -1127,7 +1127,7 @@ const trayDot = (z: number, out: number) => `${TRAY_DOT.x - TRAY_DOT.slide * out
  * piece in place; the other clip is stopped before one starts, so the two
  * never blend. The camera turns to face the side the step is about.
  */
-function LineupStage({ vanId, codes, orbit }: { vanId: string | null; codes: string[]; orbit: string }) {
+function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?: string; codes: string[]; orbit: string }) {
   const viewer = useRef<LineupViewerElement>(null);
   const [loaded, setLoaded] = useState(false);
   const shown = useRef(new Set<string>());
@@ -1204,7 +1204,7 @@ function LineupStage({ vanId, codes, orbit }: { vanId: string | null; codes: str
       <Script type="module" src={MODEL_VIEWER_SRC} strategy="afterInteractive" />
       <model-viewer
         ref={viewer}
-        src={lineupModelFor(vanId)}
+        src={lineupModelFor(vanId, bed)}
         alt="Your van, built up as you choose"
         camera-orbit={orbit}
         /* The scroll wheel zooms (owner, 2026-10-12). The viewer's default
@@ -1357,24 +1357,17 @@ function StepUpgrades({
 
 /** Which wizard phase each piece belongs to, for the Show toggles. */
 const PHASES = ["Bed", "Driver Side", "Passenger Side", "Extras"];
-const PHASE_OF: Record<string, string> = {
-  BC01: "Bed", BC02: "Bed",
-  SHY: "Driver Side", SHN: "Driver Side",
-  LRSH01: "Driver Side", LRSH02: "Driver Side", LRNSH01: "Driver Side", LRNSH02: "Driver Side",
-  PK01: "Passenger Side", FT01: "Passenger Side",
-  PI01: "Passenger Side", PI02: "Passenger Side", PU01: "Passenger Side", PU02: "Passenger Side",
-  SC01: "Extras", OC01: "Extras", SS01: "Extras", ST01: "Extras", CB01: "Extras", OHS1: "Extras",
-};
+const phaseOf = (code: string) =>
+  /^BC/.test(code) ? "Bed" : /^(SH|LR)/.test(code) ? "Driver Side" : /^(PK|FT|PI|PU)/.test(code) ? "Passenger Side" : "Extras";
 
 /** The pieces in the van at a step: the choices so far, plus the standard
  * kitchen once the passenger side is the subject or has been chosen (so a
  * restored link never shows uppers floating over nothing). Every bed is
- * part of the chassis model (the Trailhead stands in for all five until the
- * others are drawn), so no bed has a piece of its own. */
+ * part of its own model's chassis, so the bed itself is never a piece. */
 function stageCodes(layout: Layout, step: number) {
   const picked = SLOTS.map((s) => layout.picks[s.id]).filter((c): c is string => !!c && !c.startsWith("BD"));
   const kitchen = step >= PASSENGER_STEP || layout.picks.PI || layout.picks.PU;
-  return [...picked, ...(kitchen ? STANDARD : []), ...layout.extras];
+  return [...picked, ...(kitchen ? standardFor(layout).map((p) => p.code) : []), ...layout.extras];
 }
 
 /**
@@ -1401,8 +1394,8 @@ function StepModular({
   const choose = (id: Slot["id"]) => (code: string) => onChange((l) => pick(l, id, code));
   const heading = {
     [BED_STEP]: {
-      title: "Choose Your Bed Cap",
-      blurb: "The bed sets the shape of the van. Pick the panel that closes its front.",
+      title: "Choose Your Bed",
+      blurb: "The bed sets the shape of the van, and what fits around it.",
     },
     [DRIVER_STEP]: {
       title: "Choose Your Driver Side",
@@ -1421,7 +1414,7 @@ function StepModular({
   /* Phases switched off in the 3D view, so a buyer can look at one part of
    * the van on its own (owner, 2026-10-26). View only: the build keeps them. */
   const [hidden, setHidden] = useState<string[]>([]);
-  const codes = stageCodes(layout, step).filter((c) => !hidden.includes(PHASE_OF[c] ?? ""));
+  const codes = stageCodes(layout, step).filter((c) => !hidden.includes(phaseOf(c)));
   const [detail, setDetail] = useState<Option | null>(null);
   const details = (piece: Piece) => setDetail(pieceOption(piece, catalog));
 
@@ -1452,7 +1445,8 @@ function StepModular({
               );
             })}
           </div>
-          <LineupStage vanId={vanId} codes={codes} orbit={STAGE_ORBIT[step]} />
+          {/* A new bed is a new model: remount so nothing carries over from the last one. */}
+          <LineupStage key={layout.picks.BD} vanId={vanId} bed={layout.picks.BD} codes={codes} orbit={STAGE_ORBIT[step]} />
           {!hasOwnLineup(vanId) && (
             <p className="mt-2 text-xs text-steel">
               The 3D view shows a Sprinter 170 until this van is drawn. Your pieces and price are for the van you chose.
@@ -1465,10 +1459,9 @@ function StepModular({
           {step === BED_STEP && (
             <>
               <Choices onDetails={details} label="Bed" pieces={slot("BD").pieces} selected={layout.picks.BD} onSelect={choose("BD")} />
-              {layout.picks.BD !== "BD01" && (
-                <p className="text-sm text-steel">The 3D view shows The Trailhead until this bed is drawn.</p>
+              {piecesFor("BC", layout).length > 0 && (
+                <Choices onDetails={details} label="Bed Cap" pieces={piecesFor("BC", layout)} selected={layout.picks.BC} onSelect={choose("BC")} />
               )}
-              <Choices onDetails={details} label="Bed Cap" pieces={slot("BC").pieces} selected={layout.picks.BC} onSelect={choose("BC")} />
             </>
           )}
           {step === DRIVER_STEP && (
@@ -1486,7 +1479,7 @@ function StepModular({
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-widest text-steel mb-2">Comes Standard</h3>
                 <ul aria-label="Comes standard" className="divide-y divide-line border-y border-line">
-                  {STANDARD_PIECES.map((piece) => (
+                  {standardFor(layout).map((piece) => (
                     <li key={piece.code} className="px-3 py-4 bg-white">
                       <span className="flex items-baseline justify-between gap-3">
                         <button type="button" onClick={() => details(piece)} className="brand-heading text-lg leading-tight text-left underline decoration-gold decoration-2 underline-offset-4 hover:text-steel">
@@ -1499,13 +1492,13 @@ function StepModular({
                   ))}
                 </ul>
               </div>
-              <Choices onDetails={details} label="Kitchenette Insert" pieces={slot("PI").pieces} selected={layout.picks.PI} onSelect={choose("PI")} />
-              <Choices onDetails={details} label="Kitchen Uppers" pieces={slot("PU").pieces} selected={layout.picks.PU} onSelect={choose("PU")} />
+              <Choices onDetails={details} label="Kitchenette Insert" pieces={piecesFor("PI", layout)} selected={layout.picks.PI} onSelect={choose("PI")} />
+              <Choices onDetails={details} label="Kitchen Uppers" pieces={piecesFor("PU", layout)} selected={layout.picks.PU} onSelect={choose("PU")} />
             </>
           )}
           {step === EXTRAS_STEP && (
             <ul aria-label="Extras" className="divide-y divide-line border-y border-line">
-              {EXTRAS.map((piece) => {
+              {extrasFor(layout).map((piece) => {
                 const on = layout.extras.includes(piece.code);
                 return (
                   <li key={piece.code}>
