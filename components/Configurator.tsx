@@ -202,6 +202,7 @@ declare module "react" {
       "model-viewer": React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
       "effect-composer": React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
       "ssao-effect": React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
+      "color-grade-effect": React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
     }
   }
 }
@@ -1285,9 +1286,9 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
         camera-controls=""
         touch-action="pan-y"
         interaction-prompt="none"
-        shadow-intensity="1.2"
+        shadow-intensity="1.8"
         shadow-softness="0.6"
-        exposure="0.9"
+        exposure="1.05"
         environment-image={STUDIO_LIGHT}
         style={{ width: "100%", height: "100%" }}
       >
@@ -1296,8 +1297,11 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
             {/* The add-on's default reach (0.05) is sized for small props and
                 barely shows on a van; 0.25 darkens under the uppers, inside
                 the fridge and along the counter lip without dirtying walls. */}
+            {/* Owner, 2026-12-14: the studio light left a grey wash, so the
+                grade lifts contrast and saturation until the finishes pop. */}
+            <color-grade-effect tonemapping="ACES_FILMIC" contrast={0.32} saturation={0.5} brightness={0.02} />
             <ssao-effect
-              strength={3}
+              strength={5}
               ref={(el: HTMLElement | null) => {
                 const fx = (el as unknown as { effects?: { ssaoMaterial: { radius: number } }[] })?.effects?.[0];
                 if (fx) fx.ssaoMaterial.radius = 0.25;
