@@ -1290,13 +1290,19 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
             </button>
           ))}
       </model-viewer>
+      {/* The page's hints sit under the stage, out of sight in full screen. */}
+      {big && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4">
+          <ViewerLegend className="rounded-full bg-white/90 px-5 py-2 shadow ring-1 ring-line" />
+        </div>
+      )}
     </div>
   );
 }
 
 /* How to drive the 3D view, under it. Mouse wording by default; a touch
  * screen gets the finger gestures, since it has no wheel or right button. */
-function ViewerLegend() {
+function ViewerLegend({ className = "mt-3" }: { className?: string }) {
   const touch = useSyncExternalStore(
     (change) => {
       const q = window.matchMedia("(pointer: coarse)");
@@ -1318,7 +1324,7 @@ function ViewerLegend() {
         { icon: "move", text: "Right-click and drag to move" },
       ];
   return (
-    <ul aria-label="How to use the 3D view" className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-steel">
+    <ul aria-label="How to use the 3D view" className={`${className} flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-steel`}>
       {items.map((it) => (
         <li key={it.icon} className="flex items-center gap-2">
           <LegendIcon kind={it.icon} />
