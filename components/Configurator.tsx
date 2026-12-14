@@ -1301,13 +1301,14 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
                 type Fx = { luminanceInfluence: number; samples: number; rings: number; ssaoMaterial: { radius: number; bias: number } };
                 const fx = (el as unknown as { effects?: Fx[] })?.effects?.[0];
                 if (fx) {
-                  // A short reach keeps shadow in real corners; 0.3 shaded the mattress
-                  // top from its own border so the bed read hollow. 32 samples and a
-                  // small bias stop the speckle on flat walls (owner, 2026-12-14).
+                  // A short reach keeps shadow in real corners. Bias 0.3 ignores gentle
+                  // bends, so a mattress's rounded edge no longer shades its own top and
+                  // reads hollow, while 90-degree corners keep their shadow. 32 samples
+                  // stop the speckle on flat walls (owner, 2026-12-14).
                   fx.samples = 32;
                   fx.rings = 7;
                   fx.ssaoMaterial.radius = 0.1;
-                  fx.ssaoMaterial.bias = 0.02;
+                  fx.ssaoMaterial.bias = 0.3;
                   fx.luminanceInfluence = 0.3; // default 0.7 lightens shadow on pale cabinets
                 }
               }}
