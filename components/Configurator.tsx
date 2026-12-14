@@ -1135,6 +1135,35 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
   const key = codes.join(",");
   const [open, setOpen] = useState<number[]>([]);
   const garage = loaded && codes.includes("SS01");
+  /* Full screen (owner, 2026-12-14). The browser's own full screen where it
+   * has one; iPhone Safari has none for a page element, so there the stage
+   * just covers the page. Esc or the button brings it back either way. */
+  const stage = useRef<HTMLDivElement>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    const sync = () => setBig(document.fullscreenElement === stage.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  useEffect(() => {
+    if (!big) return;
+    // The sticky column around the stage is its own stacking context, so the
+    // header and price bar would sit on top; lift the column while it is open.
+    const column = stage.current?.parentElement;
+    if (column) column.style.zIndex = "100";
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("keydown", esc);
+      if (column) column.style.zIndex = "";
+    };
+  }, [big]);
+  function toggleBig() {
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    if (big) return setBig(false);
+    if (stage.current?.requestFullscreen) stage.current.requestFullscreen().catch(() => setBig(true));
+    else setBig(true);
+  }
 
   useEffect(() => {
     const el = viewer.current;
@@ -1200,7 +1229,29 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
   return (
     /* Square for the most room to look around (owner, 2026-10-27), but never
      * taller than the screen leaves under the header and the price bar. */
-    <div className="relative aspect-square max-h-[calc(100svh-15rem)] w-full rounded-2xl overflow-hidden bg-offwhite">
+    <div
+      ref={stage}
+      className={
+        big
+          ? "fixed inset-0 z-[100] bg-offwhite"
+          : "relative aspect-square max-h-[calc(100svh-15rem)] w-full rounded-2xl overflow-hidden bg-offwhite"
+      }
+    >
+      <button
+        type="button"
+        onClick={toggleBig}
+        aria-label={big ? "Exit full screen" : "View full screen"}
+        title={big ? "Exit full screen (Esc)" : "Full screen"}
+        className="absolute right-3 top-3 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-navy shadow ring-1 ring-line hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {big ? (
+            <path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6" />
+          ) : (
+            <path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6" />
+          )}
+        </svg>
+      </button>
       <Script type="module" src={MODEL_VIEWER_SRC} strategy="afterInteractive" />
       <model-viewer
         ref={viewer}
