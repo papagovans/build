@@ -564,8 +564,8 @@ export function Header() {
  */
 const BUILD_FACTS: { value: string; label: string; detail: string }[] = [
   {
-    value: "Three Vans",
-    label: "Sprinter, Transit, ProMaster",
+    value: "Mercedes Sprinter",
+    label: "170\" wheelbase, high roof",
     detail: "You buy the van direct through our dealers, to keep costs down",
   },
   {
@@ -596,7 +596,7 @@ function Hero() {
             Build Your Van
           </h1>
           <p className="mt-3 text-steel max-w-md">
-            A Sprinter, Transit or ProMaster, with everything that comes in the
+            A Mercedes-Benz Sprinter 170, with everything that comes in the
             build listed item by item. Your estimated total updates as you go.
           </p>
         </div>
@@ -945,23 +945,24 @@ function StepVanLength({
   onContinue: () => void;
 }) {
   const catalog = useCatalog();
-  const active = getVanLength(catalog, selectedId ?? "") ?? catalog.vanLengths[0];
+  const vanLengths = catalog.vanLengths.filter((v) => PHASE1_VANS.includes(v.id));
+  const active = getVanLength(catalog, selectedId ?? "") ?? vanLengths[0];
   const chosenMake = selectedId ? getVanLength(catalog, selectedId)?.make : undefined;
-  const [openMake, setOpenMake] = useState(chosenMake);
+  const [openMake, setOpenMake] = useState(chosenMake ?? vanLengths[0]?.make);
 
   return (
     <section>
       <StepHeading
         eyebrow={possessive}
         title="Choose Your Van"
-        blurb="We build on the Mercedes-Benz Sprinter, Ford Transit and Ram ProMaster. Pick the van, then how long it is."
+        blurb="We build on the Mercedes-Benz Sprinter 170, high roof. Pick the length, then 2WD or AWD."
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         {/* One stage, the chosen van's render. Makes without renders yet show
             their name instead of borrowing another maker's van. */}
         <div className="relative w-full aspect-[903/576] bg-offwhite rounded-lg overflow-hidden lg:sticky lg:top-44">
-          {catalog.vanLengths.filter((v) => v.image).map((v) => (
+          {vanLengths.filter((v) => v.image).map((v) => (
             <Image
               key={v.id}
               src={v.image}
@@ -985,7 +986,7 @@ function StepVanLength({
 
         <div className="space-y-3">
           {VAN_MAKES.map((make) => {
-            const vans = catalog.vanLengths.filter((v) => v.make === make.id);
+            const vans = vanLengths.filter((v) => v.make === make.id);
             if (vans.length === 0) return null;
             const open = (openMake ?? chosenMake) === make.id;
             const from = Math.min(...vans.map((v) => v.vanPrice));
@@ -1054,58 +1055,48 @@ function StepVanLength({
   );
 }
 
+/* Phase 1 (owner, 2026-12-14): only the Sprinter 170 is drawn in SketchUp, so
+ * the van step offers only it. The other vans stay in the catalog, so a saved
+ * link or a 144 package still opens; they are just not offered. */
+const PHASE1_VANS = ["sprinter-170", "sprinter-170x"];
+
 /* The factory's own drive choice: picking it is the AWD, not picking it 2WD. */
 const DRIVETRAIN = new Set(["VO01", "VO02"]);
 
 /**
- * The maker's options under the chosen van (owner, 2026-11-02): 2WD or AWD,
- * then the factory extras, each at the maker's price from the Chassis tab.
+ * The maker's options under the chosen van (owner, 2026-11-02): 2WD or AWD.
+ * Phase 1 (owner, 2026-12-14) offers only that; the factory extras stay on
+ * the Chassis tab for later.
  * They are the workbook's van options, so selecting one is toggleOption()
  * like any upgrade and a change of make drops them.
  */
 function FactoryOptions({ van, selected, onToggle }: { van?: VanLength; selected: string[]; onToggle: (id: string) => void }) {
   const catalog = useCatalog();
-  const options = catalog.options.filter((o) => o.categoryId === UPGRADES_CATEGORY_ID && o.group === "Van" && fitsVan(o, van));
-  if (!van || options.length === 0) return null;
-  const awd = options.find((o) => DRIVETRAIN.has(o.id));
-  const extras = options.filter((o) => !DRIVETRAIN.has(o.id));
+  const awd = catalog.options.find((o) => DRIVETRAIN.has(o.id) && fitsVan(o, van));
+  if (!van || !awd) return null;
+  /* AWD pulls in what Mercedes sells it with (the High Output engine), so
+   * the price shown is the whole step up. */
+  const awdPrice = awd.price + (awd.requires ?? []).reduce((sum, id) => sum + (getOption(catalog, id)?.price ?? 0), 0);
   const pill = (on: boolean) =>
     `flex items-baseline justify-between gap-3 rounded-md px-3 py-2 border text-left text-sm transition-colors ${
       on ? "border-navy bg-offwhite" : "border-line hover:border-steel/50"
     }`;
   return (
-    <div className="px-3 pb-4 space-y-4">
-      {awd && (
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-steel mb-1.5">Drivetrain</p>
-          <div role="radiogroup" aria-label="Drivetrain" className="grid grid-cols-2 gap-2">
-            {[false, true].map((on) => {
-              const checked = selected.includes(awd.id) === on;
-              return (
-                <button key={String(on)} role="radio" aria-checked={checked} onClick={() => !checked && onToggle(awd.id)} className={pill(checked)}>
-                  <span className="font-semibold text-navy">{on ? "AWD" : "2WD"}</span>
-                  <span className="text-steel">{on ? `+${formatPrice(awd.price)}` : "Included"}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-      {extras.length > 0 && (
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-steel mb-1.5">Factory options</p>
-          <div className="grid gap-2">
-            {extras.map((o) => {
-              const on = selected.includes(o.id);
-              return (
-                <button key={o.id} role="checkbox" aria-checked={on} onClick={() => onToggle(o.id)} className={pill(on)}>
-                  <span className="text-navy">{o.name}</span>
-                  <span className="text-steel whitespace-nowrap">+{formatPrice(o.price)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+    <div className="px-3 pb-4">
+      <p className="text-[10px] font-bold uppercase tracking-widest text-steel mb-1.5">Drivetrain</p>
+      <div role="radiogroup" aria-label="Drivetrain" className="grid grid-cols-2 gap-2">
+        {[false, true].map((on) => {
+          const checked = selected.includes(awd.id) === on;
+          return (
+            <button key={String(on)} role="radio" aria-checked={checked} onClick={() => !checked && onToggle(awd.id)} className={pill(checked)}>
+              <span className="font-semibold text-navy">{on ? "AWD" : "2WD"}</span>
+              <span className="text-steel">{on ? `+${formatPrice(awdPrice)}` : "Included"}</span>
+            </button>
+          );
+        })}
+      </div>
+      {(awd.requires?.length ?? 0) > 0 && (
+        <p className="mt-1.5 text-xs text-steel">AWD includes the High Output engine Mercedes requires with it.</p>
       )}
     </div>
   );

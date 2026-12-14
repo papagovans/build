@@ -169,6 +169,13 @@ price from the Chassis tab's Van Options table (`VO03` to `VO10`, Sprinter
 only so far). They are still options in `build.selected`, so pricing, `?b=`
 and a change of make treat them like any upgrade.
 
+**Phase 1 (owner, 2026-12-14): Sprinter 170 only.** SketchUp drawings exist
+only for the 170, so the Your Van step offers the Sprinter 170 and 170
+Extended (`PHASE1_VANS` in `Configurator.tsx`) and only 2WD or AWD. AWD shows
+its whole step up ($9,670), since it pulls in the High Output engine. The
+other vans and factory options stay in the workbook and catalog, so saved
+links and the 144 packages still open; they are just not offered.
+
 ### The modular build (Sprinter 170)
 
 The Sprinter 170 is built piece by piece instead of from a floor plan
