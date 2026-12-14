@@ -1296,11 +1296,18 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
                 grade lifts contrast and saturation until the finishes pop. */}
             <color-grade-effect tonemapping="ACES_FILMIC" contrast={0.32} saturation={0.5} brightness={0.02} />
             <ssao-effect
-              strength={7}
+              strength={4}
               ref={(el: HTMLElement | null) => {
-                const fx = (el as unknown as { effects?: { luminanceInfluence: number; ssaoMaterial: { radius: number } }[] })?.effects?.[0];
+                type Fx = { luminanceInfluence: number; samples: number; rings: number; ssaoMaterial: { radius: number; bias: number } };
+                const fx = (el as unknown as { effects?: Fx[] })?.effects?.[0];
                 if (fx) {
-                  fx.ssaoMaterial.radius = 0.3;
+                  // A short reach keeps shadow in real corners; 0.3 shaded the mattress
+                  // top from its own border so the bed read hollow. 32 samples and a
+                  // small bias stop the speckle on flat walls (owner, 2026-12-14).
+                  fx.samples = 32;
+                  fx.rings = 7;
+                  fx.ssaoMaterial.radius = 0.1;
+                  fx.ssaoMaterial.bias = 0.02;
                   fx.luminanceInfluence = 0.3; // default 0.7 lightens shadow on pale cabinets
                 }
               }}
