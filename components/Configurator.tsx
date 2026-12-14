@@ -180,13 +180,28 @@ type ModelViewerElement = HTMLElement & {
 /* Google's viewer ships as a web component. Loaded from the CDN rather than
  * npm so three.js stays out of the wizard bundle for the steps without it. */
 const MODEL_VIEWER_SRC =
-  "https://cdn.jsdelivr.net/npm/@google/model-viewer@4/dist/model-viewer.min.js";
+  "https://cdn.jsdelivr.net/npm/@google/model-viewer@4.1.0/dist/model-viewer-module.min.js";
+/* Soft shadow in corners and under cabinets (ambient occlusion), worked out
+ * live so it is right for whatever the buyer picks (owner, 2026-12-14). It
+ * loads after the van shows, and stays off on low-powered devices. Both
+ * scripts take three.js from the import map in the storefront layout.
+ * ponytail: pinned to viewer 4.1.0 and three 0.172, the newest the add-on
+ * (1.5.0) runs on; it imports LuminanceFormat, which three 0.176 removed.
+ * Move all three together when the add-on catches up. */
+const EFFECTS_SRC =
+  "https://cdn.jsdelivr.net/npm/@google/model-viewer-effects@1.5.0/dist/model-viewer-effects.min.js";
+const canShade = () => {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return (n.hardwareConcurrency ?? 8) > 4 && (n.deviceMemory ?? 8) >= 4;
+};
 
 declare module "react" {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace JSX {
     interface IntrinsicElements {
       "model-viewer": React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
+      "effect-composer": React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
+      "ssao-effect": React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
     }
   }
 }
@@ -1135,6 +1150,7 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
   const key = codes.join(",");
   const [open, setOpen] = useState<number[]>([]);
   const garage = loaded && codes.includes("SS01");
+  const [shade, setShade] = useState(false);
   /* Full screen (owner, 2026-12-14). The browser's own full screen where it
    * has one; iPhone Safari has none for a page element, so there the stage
    * just covers the page. Esc or the button brings it back either way. */
@@ -1253,6 +1269,9 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
         </svg>
       </button>
       <Script type="module" src={MODEL_VIEWER_SRC} strategy="afterInteractive" />
+      {loaded && canShade() && (
+        <Script type="module" src={EFFECTS_SRC} strategy="lazyOnload" onReady={() => setShade(true)} />
+      )}
       <model-viewer
         ref={viewer}
         src={lineupModelFor(vanId, bed)}
@@ -1272,6 +1291,20 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
         environment-image={STUDIO_LIGHT}
         style={{ width: "100%", height: "100%" }}
       >
+        {shade && (
+          <effect-composer render-mode="quality" msaa={4}>
+            {/* The add-on's default reach (0.05) is sized for small props and
+                barely shows on a van; 0.25 darkens under the uppers, inside
+                the fridge and along the counter lip without dirtying walls. */}
+            <ssao-effect
+              strength={3}
+              ref={(el: HTMLElement | null) => {
+                const fx = (el as unknown as { effects?: { ssaoMaterial: { radius: number } }[] })?.effects?.[0];
+                if (fx) fx.ssaoMaterial.radius = 0.25;
+              }}
+            />
+          </effect-composer>
+        )}
         {garage &&
           TRAYS.map(({ n, z }) => (
             <button

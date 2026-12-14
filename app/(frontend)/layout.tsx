@@ -33,10 +33,17 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 })(window,document,'script','dataLayer','${GTM_ID}');
 }`;
 
+const IMPORT_MAP = JSON.stringify({
+  imports: { three: "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.min.js" },
+});
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${prompt.variable} h-full antialiased`}>
       <head>
+        {/* The 3D viewer and its shadowing add-on share one three.js, which
+            reaches both through this map; it must come before either loads. */}
+        <script type="importmap" dangerouslySetInnerHTML={{ __html: IMPORT_MAP }} />
         <script dangerouslySetInnerHTML={{ __html: gtm }} />
       </head>
       <body className="min-h-full flex flex-col font-sans">
