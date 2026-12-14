@@ -1286,7 +1286,7 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
         camera-controls=""
         touch-action="pan-y"
         interaction-prompt="none"
-        shadow-intensity="1.8"
+        shadow-intensity="2.2"
         shadow-softness="0.6"
         exposure="1.05"
         environment-image={STUDIO_LIGHT}
@@ -1301,10 +1301,13 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
                 grade lifts contrast and saturation until the finishes pop. */}
             <color-grade-effect tonemapping="ACES_FILMIC" contrast={0.32} saturation={0.5} brightness={0.02} />
             <ssao-effect
-              strength={5}
+              strength={7}
               ref={(el: HTMLElement | null) => {
-                const fx = (el as unknown as { effects?: { ssaoMaterial: { radius: number } }[] })?.effects?.[0];
-                if (fx) fx.ssaoMaterial.radius = 0.25;
+                const fx = (el as unknown as { effects?: { luminanceInfluence: number; ssaoMaterial: { radius: number } }[] })?.effects?.[0];
+                if (fx) {
+                  fx.ssaoMaterial.radius = 0.3;
+                  fx.luminanceInfluence = 0.3; // default 0.7 lightens shadow on pale cabinets
+                }
               }}
             />
           </effect-composer>
