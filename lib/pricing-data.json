@@ -3,35 +3,35 @@
   "vans": {
     "sprinter-144": {
       "code": "S144",
-      "price": 54670
+      "price": 0
     },
     "sprinter-170": {
       "code": "S170",
-      "price": 59070
+      "price": 0
     },
     "sprinter-170x": {
       "code": "S170X",
-      "price": 61550
+      "price": 0
     },
     "transit-148": {
       "code": "T148",
-      "price": 56950
+      "price": 0
     },
     "transit-148x": {
       "code": "T148X",
-      "price": 61450
+      "price": 0
     },
     "promaster-136": {
       "code": "P136",
-      "price": 51615
+      "price": 0
     },
     "promaster-159": {
       "code": "P159",
-      "price": 52300
+      "price": 0
     },
     "promaster-159x": {
       "code": "P159X",
-      "price": 57030
+      "price": 0
     }
   },
   "vanOptions": [
@@ -39,66 +39,66 @@
       "code": "VO01",
       "name": "All-wheel drive (4MATIC)",
       "fits": "Sprinter",
-      "price": 6820
+      "price": 0
     },
     {
       "code": "VO02",
       "name": "EcoBoost V6 and all-wheel drive",
       "fits": "Transit",
-      "price": 5750
+      "price": 0
     },
     {
       "code": "VO03",
       "name": "High Output engine (211 hp)",
       "fits": "Sprinter",
-      "price": 2850
+      "price": 0
     },
     {
       "code": "VO04",
       "name": "Driver Assistance Package",
       "fits": "Sprinter",
-      "price": 2439
+      "price": 0
     },
     {
       "code": "VO05",
       "name": "MBUX 10.25\" touchscreen with navigation",
       "fits": "Sprinter",
-      "price": 1645
+      "price": 0
     },
     {
       "code": "VO06",
       "name": "360-degree camera parking package",
       "fits": "Sprinter",
-      "price": 879
+      "price": 0
     },
     {
       "code": "VO07",
       "name": "LED headlights (Exterior Lighting Package)",
       "fits": "Sprinter",
-      "price": 1825
+      "price": 0
     },
     {
       "code": "VO08",
       "name": "Comfort seats, driver and passenger",
       "fits": "Sprinter",
-      "price": 2283
+      "price": 0
     },
     {
       "code": "VO09",
       "name": "Metallic paint",
       "fits": "Sprinter",
-      "price": 1215
+      "price": 0
     },
     {
       "code": "VO10",
       "name": "Aluminum wheels",
       "fits": "Sprinter",
-      "price": 1029
+      "price": 0
     }
   ],
   "base": {
-    "short": 60165,
-    "long": 60165
+    "short": 0,
+    "long": 0
   },
   "baseItems": [
     {
@@ -109,7 +109,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1911,
+      "retail": 0,
       "photo": "/api/media/file/elec-solar-400.webp",
       "whatItIs": "Two 400-watt rooftop solar panels with a smart MPPT charge controller that feeds the house battery.",
       "whyYouNeedIt": "The sun tops up your batteries every day you're parked, so you can stay off the grid longer."
@@ -122,7 +122,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 420,
+      "retail": 0,
       "photo": "/api/media/file/elec-dcdc-50.webp",
       "whatItIs": "Charges the house batteries from the van's alternator while you drive.",
       "whyYouNeedIt": "A few hours on the road refills the batteries, without ever draining the van's own starting battery."
@@ -135,7 +135,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 6710,
+      "retail": 0,
       "photo": "/products/el01.webp",
       "whatItIs": "420 amp hours of lithium iron phosphate storage with a battery monitor, fusing, a main disconnect and all the wiring.",
       "whyYouNeedIt": "Runs the fridge, fan, lights and outlets for days off the grid, and you can see exactly how much power is left."
@@ -148,7 +148,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 2954,
+      "retail": 0,
       "photo": "/api/media/file/inverter.webp",
       "whatItIs": "Turns battery power into clean 110V household power, up to 3,000 watts, and charges the batteries when you plug in.",
       "whyYouNeedIt": "Run the cooktop, a coffee maker or a laptop from the battery, with power that is safe for electronics."
@@ -161,7 +161,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 434,
+      "retail": 0,
       "photo": "/api/media/file/outlets.webp",
       "whatItIs": "Three household outlets with built-in USB-A and USB-C ports, placed where you use them.",
       "whyYouNeedIt": "Charge phones and plug in appliances without adapters or extension cords."
@@ -174,7 +174,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 434,
+      "retail": 0,
       "photo": "/api/media/file/elec-shore.webp",
       "whatItIs": "A 30-amp inlet on the outside of the van, with a 25-foot cord.",
       "whyYouNeedIt": "Plug into campground or home power to run everything and charge the batteries at the same time."
@@ -187,7 +187,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 2919,
+      "retail": 0,
       "photo": "/api/media/file/plumb-fresh-33.webp",
       "whatItIs": "A 33-gallon tank shaped to sit over the wheel well, with the pump, filter, tank sensor, fill port and all the lines.",
       "whyYouNeedIt": "Days of drinking, cooking and washing water, without giving up floor or cabinet space."
@@ -200,7 +200,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 553,
+      "retail": 0,
       "photo": "/api/media/file/grey-water.webp",
       "whatItIs": "A holding tank that collects the water from the sink, with a drain valve to empty it.",
       "whyYouNeedIt": "Keeps used water off the campsite, so you can camp anywhere the rules require it."
@@ -213,7 +213,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1624,
+      "retail": 0,
       "photo": "/products/pl09.webp",
       "whatItIs": "A Thetford cassette toilet with electric flush, emptied through its own exterior service door.",
       "whyYouNeedIt": "A real bathroom in the van at night or in bad weather, and simple to empty at any dump station or toilet."
@@ -226,7 +226,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 483,
+      "retail": 0,
       "photo": "/api/media/file/plumb-shower-outdoor.webp",
       "whatItIs": "A hot and cold shower connection at the rear doors that clicks on when you need it.",
       "whyYouNeedIt": "Rinse off after a hike, a swim or a muddy trail before you climb back in."
@@ -239,7 +239,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 805,
+      "retail": 0,
       "photo": "/api/media/file/water-heater.webp",
       "whatItIs": "A compact electric water heater for the sink and the shower.",
       "whyYouNeedIt": "Hot water for dishes and showers whenever you're on shore power or running the inverter."
@@ -252,7 +252,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 3402,
+      "retail": 0,
       "photo": "/products/climate-insulation.webp",
       "whatItIs": "Insulation in the walls, roof and doors, with sound deadening on the floor, walls and doors.",
       "whyYouNeedIt": "Keeps the van warmer in winter and cooler in summer, and makes it quieter on the road."
@@ -265,7 +265,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 924,
+      "retail": 0,
       "photo": "/products/climate-fan.webp",
       "whatItIs": "A ten-speed reversible roof fan with a rain hood and a remote control.",
       "whyYouNeedIt": "Pulls out cooking smells and moisture, and on many nights it is all the cooling you need, even in the rain."
@@ -278,7 +278,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 2646,
+      "retail": 0,
       "whatItIs": "A 12-volt roof unit that cools the air by evaporating water, using a fraction of the power of an air conditioner.",
       "whyYouNeedIt": "Real cooling in dry heat like Arizona's, run straight off the batteries."
     },
@@ -290,7 +290,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 3248,
+      "retail": 0,
       "photo": "/products/hc03.webp",
       "whatItIs": "An Espar heater that burns a little fuel from the van's tank to heat the cabin, with a thermostat.",
       "whyYouNeedIt": "Warm mornings and nights in the cold, with very little fuel and almost no battery power."
@@ -303,7 +303,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 945,
+      "retail": 0,
       "photo": "/products/kitchen-counter.webp",
       "whatItIs": "A solid bamboo countertop, finished in the stain color you choose.",
       "whyYouNeedIt": "A hard-wearing work surface that looks like furniture, matched to your van."
@@ -316,7 +316,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 623,
+      "retail": 0,
       "photo": "/api/media/file/plumb-sink.webp",
       "whatItIs": "A stainless steel sink mounted under the countertop, with a hot and cold faucet.",
       "whyYouNeedIt": "Easy to wipe crumbs straight in, and hot water for the dishes."
@@ -329,7 +329,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 191,
+      "retail": 0,
       "photo": "/products/kitchen-cooktop-single.webp",
       "whatItIs": "A single induction burner you can use on the counter or take outside.",
       "whyYouNeedIt": "Cook without propane, and move the cooking outdoors on a nice night."
@@ -342,7 +342,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1722,
+      "retail": 0,
       "photo": "/products/kitchen-fridge-small.webp",
       "whatItIs": "An 85-liter, 12-volt compressor fridge with a freezer section, in a black finish.",
       "whyYouNeedIt": "Fresh food and cold drinks for days between stores, on very little battery."
@@ -355,7 +355,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 4242,
+      "retail": 0,
       "photo": "/products/in04.webp",
       "whatItIs": "A wood veneer acoustic slat ceiling from The Wood Veneer Hub, with dimmable LED strip lighting built into it.",
       "whyYouNeedIt": "The first thing everyone notices inside. It softens sound and gives the van warm, even light."
@@ -368,7 +368,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 2940,
+      "retail": 0,
       "photo": "/products/in03.webp",
       "whatItIs": "Shiplap wall panels, painted.",
       "whyYouNeedIt": "A clean, cozy look that wipes clean and stands up to van life."
@@ -381,7 +381,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 2436,
+      "retail": 0,
       "photo": "/api/media/file/aes-vinyl.webp",
       "whatItIs": "Waterproof luxury vinyl plank in a wood style, laid over an insulated subfloor.",
       "whyYouNeedIt": "Looks like wood, shrugs off sand, mud and spills, and stays warm underfoot."
@@ -394,7 +394,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 6062,
+      "retail": 0,
       "photo": "/api/media/file/storage-overhead.webp",
       "whatItIs": "Three overhead cabinets with LED lighting underneath, built from CNC-cut Baltic birch.",
       "whyYouNeedIt": "Storage up and out of the way for clothes, food and gear."
@@ -407,7 +407,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1106,
+      "retail": 0,
       "photo": "/api/media/file/cabinet-double.webp",
       "whatItIs": "A double-door cabinet under the counter.",
       "whyYouNeedIt": "Room for pots, pans and the bigger kitchen things."
@@ -420,7 +420,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1036,
+      "retail": 0,
       "photo": "/api/media/file/cabinet-drawers.webp",
       "whatItIs": "A cabinet of drawers under the counter.",
       "whyYouNeedIt": "Keeps utensils and small things organized and easy to reach."
@@ -433,7 +433,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 714,
+      "retail": 0,
       "photo": "/api/media/file/cabinet-storage.webp",
       "whatItIs": "A storage cabinet under the counter.",
       "whyYouNeedIt": "One more place to put things away, so the van stays tidy."
@@ -446,7 +446,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 574,
+      "retail": 0,
       "photo": "/products/ca08.webp",
       "whatItIs": "A garage under the bed, reached from the rear doors.",
       "whyYouNeedIt": "Bikes, boards, chairs and tools ride here, out of the living space."
@@ -459,7 +459,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1288,
+      "retail": 0,
       "photo": "/api/media/file/closet.webp",
       "whatItIs": "A full-height closet with shelves and a hanging rod.",
       "whyYouNeedIt": "Your clothes hang and stay folded, the way they do at home."
@@ -472,7 +472,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1824,
+      "retail": 0,
       "photo": "/api/media/file/bed.webp",
       "whatItIs": "A full-size memory foam mattress on a fixed bed platform.",
       "whyYouNeedIt": "A real bed that's always made, so you sleep like you do at home."
@@ -497,7 +497,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 115,
+      "retail": 0,
       "photo": "/api/media/file/co-smoke.webp",
       "whatItIs": "A combined carbon monoxide and smoke alarm.",
       "whyYouNeedIt": "Peace of mind every night you sleep in the van."
@@ -510,7 +510,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 79,
+      "retail": 0,
       "photo": "/api/media/file/extinguisher.webp",
       "whatItIs": "A mounted fire extinguisher, within reach.",
       "whyYouNeedIt": "The one thing you hope never to use, right where you need it."
@@ -523,7 +523,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 2191,
+      "retail": 0,
       "photo": "/api/media/file/table.webp",
       "whatItIs": "A Lagun table that swivels and tilts, with a bench seat and a fold-down table out of the sliding door.",
       "whyYouNeedIt": "A table for meals and laptop work that swings out of the way when you don't need it."
@@ -536,7 +536,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 1617,
+      "retail": 0,
       "photo": "/api/media/file/window-slider.webp",
       "whatItIs": "A window in the sliding door that opens, with a bug screen, plus privacy curtains for the cab and windows.",
       "whyYouNeedIt": "Fresh air and a cross-breeze without the bugs, and privacy when you want it."
@@ -549,7 +549,7 @@
       "model": "",
       "fits": "All",
       "qty": 1,
-      "retail": 994,
+      "retail": 0,
       "photo": "/api/media/file/window-slider.webp",
       "whatItIs": "An opening window beside the bed, with a bug screen.",
       "whyYouNeedIt": "A breeze and a view from bed."
@@ -564,7 +564,7 @@
       "model": "",
       "replaces": "BE3",
       "fits": "All",
-      "price": 3591,
+      "price": 0,
       "photo": "/api/media/file/battery.webp",
       "whatItIs": "920 amp-hours of lithium iron phosphate battery storage, the house power for everything in the van.",
       "whyYouNeedIt": "Enough stored power to run the fridge, lights, fans, cooktop and laptops for days, in a stable battery chemistry that lasts thousands of charges."
@@ -577,7 +577,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 627,
+      "price": 0,
       "photo": "/products/el23.webp",
       "whatItIs": "An extra 100Ah lithium battery with Bluetooth monitoring.",
       "whyYouNeedIt": "More stored power for longer stays without sun or shore power."
@@ -590,7 +590,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 3122,
+      "price": 0,
       "photo": "/products/el01.webp",
       "whatItIs": "A second 420Ah lithium iron phosphate battery, wired alongside the first.",
       "whyYouNeedIt": "Twice the stored power, for longer off-grid stays and running A/C or the cooktop harder."
@@ -603,7 +603,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 728,
+      "price": 0,
       "photo": "/api/media/file/elec-solar-400.webp",
       "whatItIs": "One more roof-mounted solar panel, 200 watts, wired to charge the house battery.",
       "whyYouNeedIt": "Every sunny hour tops the batteries back up, so you can stay parked off-grid for days instead of hunting for a plug."
@@ -616,7 +616,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 443,
+      "price": 0,
       "photo": "/products/so22.webp",
       "whatItIs": "A 100W folding solar panel with a 20A charge controller.",
       "whyYouNeedIt": "Park in the shade and set the panel in the sun to keep charging."
@@ -629,7 +629,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 5452,
+      "price": 0,
       "photo": "/api/media/file/climate-ac.webp",
       "whatItIs": "A roof-mounted air conditioner that runs on the 12-volt battery system.",
       "whyYouNeedIt": "Cool air on a hot afternoon without a generator or a campground hookup."
@@ -642,7 +642,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 3948,
+      "price": 0,
       "photo": "/products/hc23.webp",
       "whatItIs": "A Dometic RTX 2000 12V roof air conditioner with remote.",
       "whyYouNeedIt": "Cool air on battery power, quiet enough to sleep with."
@@ -655,7 +655,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1988,
+      "price": 0,
       "photo": "/products/hc25.webp",
       "whatItIs": "A 110V 15,000 BTU air conditioner with a heat pump.",
       "whyYouNeedIt": "Strong cooling and heating when you are plugged in at a campground."
@@ -668,7 +668,7 @@
       "model": "",
       "replaces": "BH4",
       "fits": "All",
-      "price": 8036,
+      "price": 0,
       "photo": "/api/media/file/hydronic-heat.webp",
       "whatItIs": "A hydronic heater that warms the cabin with heated fluid, burning the van's own fuel.",
       "whyYouNeedIt": "Dry, even heat on cold mornings, off-grid, with no propane tank on board."
@@ -681,7 +681,7 @@
       "model": "",
       "replaces": "BH1",
       "fits": "All",
-      "price": 840,
+      "price": 0,
       "photo": "/api/media/file/climate-insulation.webp",
       "whatItIs": "Natural sheep's wool insulation throughout the van, with no foam on the water lines.",
       "whyYouNeedIt": "Wool keeps the van warmer in winter and cooler in summer, handles condensation well and cuts road noise."
@@ -694,7 +694,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 5250,
+      "price": 0,
       "photo": "/products/pl21.webp",
       "whatItIs": "An indoor shower with a pan, walls and hot and cold water.",
       "whyYouNeedIt": "A hot shower inside the van, whatever the weather."
@@ -707,7 +707,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 3325,
+      "price": 0,
       "photo": "/api/media/file/plumb-shower-indoor.webp",
       "whatItIs": "A fully tiled shower inside the van, with hot and cold water.",
       "whyYouNeedIt": "A dusty trail day ends clean, inside and out of the weather."
@@ -720,7 +720,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 84,
+      "price": 0,
       "photo": "/products/pl28.webp",
       "whatItIs": "A maintenance kit for the toilet.",
       "whyYouNeedIt": "The supplies to keep the toilet clean and odor-free."
@@ -733,7 +733,7 @@
       "model": "",
       "replaces": "BP1",
       "fits": "All",
-      "price": 140,
+      "price": 0,
       "photo": "/products/plumb-fresh-33.webp",
       "whatItIs": "A 40-gallon fresh water tank in place of the 33-gallon.",
       "whyYouNeedIt": "More days between fill-ups."
@@ -746,7 +746,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1022,
+      "price": 0,
       "photo": "/products/pl25.webp",
       "whatItIs": "A water purification unit on the drinking water line.",
       "whyYouNeedIt": "Drink and cook with water you trust from any source."
@@ -759,7 +759,7 @@
       "model": "",
       "replaces": "BK4",
       "fits": "All",
-      "price": 980,
+      "price": 0,
       "photo": "/api/media/file/fridge.webp",
       "whatItIs": "A 12-volt refrigerator with a freezer section.",
       "whyYouNeedIt": "Keeps food cold for the whole trip on little battery power, so there is no ice to buy every day."
@@ -772,7 +772,7 @@
       "model": "",
       "replaces": "BK3",
       "fits": "All",
-      "price": 411,
+      "price": 0,
       "photo": "/api/media/file/cooktop.webp",
       "whatItIs": "A two-burner induction cooktop set into the counter.",
       "whyYouNeedIt": "Fast, precise cooking on battery power, with no open flame and no propane."
@@ -785,7 +785,7 @@
       "model": "",
       "replaces": "BK3",
       "fits": "All",
-      "price": 1433,
+      "price": 0,
       "photo": "/products/kt24.webp",
       "whatItIs": "An oven and range combo in place of the induction cooktop.",
       "whyYouNeedIt": "Bake and roast on the road, not just cook on a burner."
@@ -798,7 +798,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 623,
+      "price": 0,
       "photo": "/api/media/file/microwave.webp",
       "whatItIs": "A 700-watt microwave in black, with its own outlet in the overhead cabinet.",
       "whyYouNeedIt": "Reheat dinner or a coffee in a minute, powered by the inverter."
@@ -811,7 +811,7 @@
       "model": "",
       "replaces": "BK2",
       "fits": "All",
-      "price": 189,
+      "price": 0,
       "photo": "/products/pl26.webp",
       "whatItIs": "A quartz composite sink in place of the stainless one.",
       "whyYouNeedIt": "A quieter, stain-resistant sink with a richer look."
@@ -824,7 +824,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1288,
+      "price": 0,
       "photo": "/products/pl23.webp",
       "whatItIs": "A tiled backsplash behind the kitchen.",
       "whyYouNeedIt": "A finished look that wipes clean and protects the wall."
@@ -837,7 +837,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 115,
+      "price": 0,
       "photo": "/products/pl27.webp",
       "whatItIs": "A soap dispenser built into the counter.",
       "whyYouNeedIt": "Soap at the sink without a bottle on the counter."
@@ -850,7 +850,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 483,
+      "price": 0,
       "photo": "/api/media/file/popup-counter.webp",
       "whatItIs": "A counter extension on a black folding bracket at the end of the galley.",
       "whyYouNeedIt": "Extra prep space when you need it, folded away when you need the aisle."
@@ -863,7 +863,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 130,
+      "price": 0,
       "photo": "/api/media/file/cutting-board.webp",
       "whatItIs": "A cutting board that drops into the sink.",
       "whyYouNeedIt": "Covers the sink and turns it into more counter while you prep."
@@ -876,7 +876,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 350,
+      "price": 0,
       "photo": "/products/kt25.webp",
       "whatItIs": "A pull-out spice rack.",
       "whyYouNeedIt": "Spices and small jars organized and in reach."
@@ -889,7 +889,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 110,
+      "price": 0,
       "photo": "/api/media/file/outlets.webp",
       "whatItIs": "An extra 110V outlet with USB-A and USB-C.",
       "whyYouNeedIt": "One more place to plug in, where you want it."
@@ -902,7 +902,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 483,
+      "price": 0,
       "photo": "/products/el25.webp",
       "whatItIs": "LED lighting inside the cabinets.",
       "whyYouNeedIt": "See what is in the cabinets at night without a headlamp."
@@ -915,7 +915,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1386,
+      "price": 0,
       "whatItIs": "The Advanced interior light package.",
       "whyYouNeedIt": "Brighter, more flexible lighting throughout the cabin."
     },
@@ -927,7 +927,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 973,
+      "price": 0,
       "photo": "/api/media/file/booster.webp",
       "whatItIs": "An outside antenna and an amplifier that pull in a weak cell signal and repeat it inside the van.",
       "whyYouNeedIt": "One bar outside becomes a usable signal inside, for calls, maps and working from the road."
@@ -940,7 +940,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 763,
+      "price": 0,
       "photo": "/products/el27.webp",
       "whatItIs": "A 24-inch smart TV on a swivel mount, with its own 110V outlet.",
       "whyYouNeedIt": "Movies and streaming on a rainy day, turned toward the bed or the bench."
@@ -953,7 +953,7 @@
       "model": "",
       "replaces": null,
       "fits": "Sprinter",
-      "price": 1253,
+      "price": 0,
       "photo": "/products/el28.webp",
       "whatItIs": "A dash head unit with Apple CarPlay and Android Auto.",
       "whyYouNeedIt": "Navigation, music and calls from your phone on the dash screen."
@@ -966,7 +966,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 371,
+      "price": 0,
       "photo": "/products/ms21.webp",
       "whatItIs": "A small safe, 0.5 or 0.7 cubic feet, bolted in.",
       "whyYouNeedIt": "Keeps passports, cash and small valuables locked away."
@@ -979,7 +979,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1106,
+      "price": 0,
       "photo": "/products/storage-overhead.webp",
       "whatItIs": "An overhead cabinet built to your layout.",
       "whyYouNeedIt": "Storage exactly where your build needs it."
@@ -992,7 +992,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 301,
+      "price": 0,
       "photo": "/products/ca22.webp",
       "whatItIs": "A 24-inch soft-sided overhead storage bag.",
       "whyYouNeedIt": "Light, quiet storage for clothes and soft gear."
@@ -1005,7 +1005,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 2716,
+      "price": 0,
       "whatItIs": "A bunk bed.",
       "whyYouNeedIt": "A second bed so more people can sleep in the van."
     },
@@ -1017,7 +1017,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 826,
+      "price": 0,
       "whatItIs": "A raised bed, set higher than standard.",
       "whyYouNeedIt": "A taller garage underneath for bikes and big gear."
     },
@@ -1029,7 +1029,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 6020,
+      "price": 0,
       "whatItIs": "The Four Peaks package: foldable jump seats and an extra bed.",
       "whyYouNeedIt": "Room for a small family or friends to ride and sleep."
     },
@@ -1041,7 +1041,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1365,
+      "price": 0,
       "photo": "/api/media/file/window-driver.webp",
       "whatItIs": "A full-size window on the driver side with a T-vent that opens.",
       "whyYouNeedIt": "Daylight, a view and a cross breeze with the roof fan."
@@ -1054,7 +1054,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1064,
+      "price": 0,
       "photo": "/api/media/file/misc-windows.webp",
       "whatItIs": "Solid glass windows in both rear cargo doors.",
       "whyYouNeedIt": "Light and a view out the back, including from the bed."
@@ -1067,7 +1067,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1064,
+      "price": 0,
       "photo": "/products/misc-windows.webp",
       "whatItIs": "A rectangular window with a slider or T-vent.",
       "whyYouNeedIt": "More light and airflow where you want it."
@@ -1080,7 +1080,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1386,
+      "price": 0,
       "photo": "/products/wn23.webp",
       "whatItIs": "A skylight in the roof.",
       "whyYouNeedIt": "Daylight overhead and a view of the stars."
@@ -1093,7 +1093,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1026,
+      "price": 0,
       "photo": "/products/misc-blackout.webp",
       "whatItIs": "Van Essentials window covers for every window.",
       "whyYouNeedIt": "Privacy, shade and insulation at night or in the sun."
@@ -1106,7 +1106,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 2226,
+      "price": 0,
       "photo": "/products/se22.webp",
       "whatItIs": "A foldaway two-passenger crew seat with seat belts.",
       "whyYouNeedIt": "Two more seats for travel that fold away at camp."
@@ -1119,7 +1119,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1344,
+      "price": 0,
       "photo": "/products/se23.webp",
       "whatItIs": "A single passenger seat.",
       "whyYouNeedIt": "One more seat for travel."
@@ -1132,7 +1132,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 203,
+      "price": 0,
       "photo": "/products/se24.webp",
       "whatItIs": "A lap belt for a seat.",
       "whyYouNeedIt": "A belted seating position for a passenger."
@@ -1145,7 +1145,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 3346,
+      "price": 0,
       "photo": "/api/media/file/roof-rack.webp",
       "whatItIs": "A Flatline Van Co. roof rack with a side ladder.",
       "whyYouNeedIt": "Carry boards, boxes and solar on the roof, and climb up safely."
@@ -1158,7 +1158,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 5208,
+      "price": 0,
       "photo": "/api/media/file/roof-rack.webp",
       "whatItIs": "A roof rack with a roof-top deck and a side ladder.",
       "whyYouNeedIt": "Carry boards, boxes or chairs up top, and climb up for the view or to clean the solar panels."
@@ -1171,7 +1171,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 693,
+      "price": 0,
       "photo": "/api/media/file/light-bar.webp",
       "whatItIs": "A light bar mounted on the roof rack.",
       "whyYouNeedIt": "Lights up the road and your camp after dark."
@@ -1184,7 +1184,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1624,
+      "price": 0,
       "photo": "/api/media/file/light-bar.webp",
       "whatItIs": "An LED light bar mounted to the roof rack.",
       "whyYouNeedIt": "Lights up a campsite or a dark forest road well past the headlights."
@@ -1197,7 +1197,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1344,
+      "price": 0,
       "photo": "/products/ext-lights.webp",
       "whatItIs": "A 50-inch light bar above the windshield.",
       "whyYouNeedIt": "Bright forward light for back roads at night."
@@ -1210,7 +1210,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 5264,
+      "price": 0,
       "photo": "/products/rf25.webp",
       "whatItIs": "A tent that mounts on the roof rack.",
       "whyYouNeedIt": "Extra sleeping space up top. Needs a roof rack."
@@ -1223,7 +1223,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 8428,
+      "price": 0,
       "photo": "/products/rf26.webp",
       "whatItIs": "A rooftop tent with 300W of solar on its lid.",
       "whyYouNeedIt": "Extra sleeping space plus extra solar charging. Needs a roof rack."
@@ -1236,7 +1236,7 @@
       "model": "",
       "replaces": null,
       "fits": "Sprinter",
-      "price": 7728,
+      "price": 0,
       "photo": "/api/media/file/ext-winch.webp",
       "whatItIs": "A steel front bumper with a WARN 12S winch, a wireless remote and black D-rings.",
       "whyYouNeedIt": "Pull yourself, or someone else, out of sand or mud, and protect the front of the van on rough trails."
@@ -1249,7 +1249,7 @@
       "model": "",
       "replaces": null,
       "fits": "Sprinter",
-      "price": 973,
+      "price": 0,
       "photo": "/api/media/file/bumper-lights.webp",
       "whatItIs": "Two KC lights mounted on the front bumper.",
       "whyYouNeedIt": "Wide light close in, where the roof light bar does not reach."
@@ -1262,7 +1262,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 2968,
+      "price": 0,
       "photo": "/api/media/file/fender-flares.webp",
       "whatItIs": "Fender flares painted to match the van.",
       "whyYouNeedIt": "They cover the wider all-terrain tires and keep rocks and mud off the paint."
@@ -1275,7 +1275,7 @@
       "model": "",
       "replaces": null,
       "fits": "Sprinter",
-      "price": 833,
+      "price": 0,
       "photo": "/api/media/file/fender-kit.webp",
       "whatItIs": "A kit that gives the front fenders extra clearance.",
       "whyYouNeedIt": "The bigger tires turn all the way without rubbing."
@@ -1288,7 +1288,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 5173,
+      "price": 0,
       "photo": "/api/media/file/ext-wheels.webp",
       "whatItIs": "Five all-terrain wheels and tires, spare included.",
       "whyYouNeedIt": "Grip on dirt, gravel and snow, and a matching spare for when a trail bites back."
@@ -1301,7 +1301,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 4228,
+      "price": 0,
       "photo": "/products/bn02.webp",
       "whatItIs": "The Necessities off-road package: side steps, perimeter lights and a front light bar.",
       "whyYouNeedIt": "Safer, easier off-road travel and camp setup after dark."
@@ -1314,7 +1314,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 14784,
+      "price": 0,
       "photo": "/products/bn03.webp",
       "whatItIs": "The Advanced off-road package: lift kit, rock sliders, bumper, spare tire carrier and lighting.",
       "whyYouNeedIt": "Built for rough trails and backcountry camps."
@@ -1327,7 +1327,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 2646,
+      "price": 0,
       "photo": "/products/ext-lights.webp",
       "whatItIs": "The Advanced exterior light package: a light bar and perimeter lights.",
       "whyYouNeedIt": "Lights up the road and the whole campsite."
@@ -1340,7 +1340,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1953,
+      "price": 0,
       "photo": "/api/media/file/tire-carrier.webp",
       "whatItIs": "A spare tire carrier on the rear of the van.",
       "whyYouNeedIt": "The full-size spare rides where you can reach it, not under the van."
@@ -1353,7 +1353,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1673,
+      "price": 0,
       "photo": "/products/ex32.webp",
       "whatItIs": "An Owl Vans spare tire carrier on the rear door.",
       "whyYouNeedIt": "Moves the spare off the underside, where it is easy to reach."
@@ -1366,7 +1366,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 2464,
+      "price": 0,
       "photo": "/products/ex33.webp",
       "whatItIs": "An Owl Vans tire carrier with a ladder.",
       "whyYouNeedIt": "The spare on the rear door plus a ladder to the roof."
@@ -1379,7 +1379,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1813,
+      "price": 0,
       "photo": "/api/media/file/bike-carrier.webp",
       "whatItIs": "A rear carrier with horizontal bike bars. Bike trays are not included.",
       "whyYouNeedIt": "Bikes ride on the outside, not on your bed."
@@ -1392,7 +1392,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 1442,
+      "price": 0,
       "photo": "/api/media/file/rear-box.webp",
       "whatItIs": "A storage box mounted on the rear, directly below the bike bars.",
       "whyYouNeedIt": "Outside storage for the muddy, wet or smelly gear you do not want inside."
@@ -1405,7 +1405,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 812,
+      "price": 0,
       "photo": "/products/ex31.webp",
       "whatItIs": "A 2-inch trailer hitch receiver, installed.",
       "whyYouNeedIt": "Tow a small trailer or carry a hitch rack."
@@ -1418,7 +1418,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 3024,
+      "price": 0,
       "photo": "/products/ex29.webp",
       "whatItIs": "Electric running boards that drop down when a door opens and tuck away when it closes.",
       "whyYouNeedIt": "An easy step into a lifted van, with nothing hanging low to catch on rocks when you drive."
@@ -1431,7 +1431,7 @@
       "model": "",
       "replaces": null,
       "fits": "Sprinter",
-      "price": 1162,
+      "price": 0,
       "whatItIs": "Mercedes-Benz step boards under the doors.",
       "whyYouNeedIt": "An easier step in and out of the van."
     },
@@ -1443,7 +1443,7 @@
       "model": "",
       "replaces": null,
       "fits": "All",
-      "price": 3066,
+      "price": 0,
       "photo": "/api/media/file/ext-awning.webp",
       "whatItIs": "A power awning with a built-in LED light.",
       "whyYouNeedIt": "Shade and rain cover outside the sliding door at the push of a button, with light for the evening."
@@ -1456,7 +1456,7 @@
       "model": "",
       "replaces": null,
       "fits": "Sprinter",
-      "price": 441,
+      "price": 0,
       "photo": "/products/misc-screen.webp",
       "whatItIs": "A magnetic bug screen for the sliding door.",
       "whyYouNeedIt": "Leave the door open for air without letting bugs in."
@@ -1469,7 +1469,7 @@
       "model": "",
       "replaces": null,
       "fits": "Sprinter",
-      "price": 511,
+      "price": 0,
       "photo": "/products/misc-screen.webp",
       "whatItIs": "A magnetic bug screen for the rear doors.",
       "whyYouNeedIt": "Open the back doors for air without letting bugs in."
@@ -1482,7 +1482,7 @@
       "model": "",
       "replaces": null,
       "fits": "ProMaster",
-      "price": 441,
+      "price": 0,
       "photo": "/products/misc-screen.webp",
       "whatItIs": "A magnetic bug screen for the sliding door, sized for the ProMaster.",
       "whyYouNeedIt": "Leave the door open for air without letting bugs in."
@@ -1495,7 +1495,7 @@
       "model": "",
       "replaces": null,
       "fits": "ProMaster",
-      "price": 511,
+      "price": 0,
       "photo": "/products/misc-screen.webp",
       "whatItIs": "A magnetic bug screen for the rear doors, sized for the ProMaster.",
       "whyYouNeedIt": "Open the back doors for air without letting bugs in."
@@ -1503,30 +1503,30 @@
   ],
   "layout": {
     "BD01": 0,
-    "BD02": 966,
-    "BD03": 2716,
-    "BD04": 4284,
-    "BD05": 9240,
+    "BD02": 0,
+    "BD03": 0,
+    "BD04": 0,
+    "BD05": 0,
     "BC01": 0,
-    "BC02": 392,
-    "SC01": 392,
-    "OC01": 1428,
-    "SS01": 1988,
+    "BC02": 0,
+    "SC01": 0,
+    "OC01": 0,
+    "SS01": 0,
     "SHN": 0,
-    "SHY": 5250,
+    "SHY": 0,
     "LRSH01": 0,
-    "LRSH02": 1022,
+    "LRSH02": 0,
     "LRNSH01": 0,
-    "LRNSH02": 1022,
-    "OHS1": 714,
+    "LRNSH02": 0,
+    "OHS1": 0,
     "PK01": 0,
     "FT01": 0,
     "PI02": 0,
-    "PI01": 574,
+    "PI01": 0,
     "PU02": 0,
-    "PU01": 623,
-    "ST01": 602,
-    "CB01": 130
+    "PU01": 0,
+    "ST01": 0,
+    "CB01": 0
   },
   "layoutInfo": {
     "BD01": {
