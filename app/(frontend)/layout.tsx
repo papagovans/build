@@ -16,7 +16,7 @@ const rubik = Rubik({
 });
 
 export const metadata: Metadata = {
-  title: "Build Your Van | Papago Vans",
+  title: "Camper Van Designer (Beta) | Papago Vans",
   description:
     "Configure your custom Mercedes Sprinter camper conversion. Choose a floor plan, pick a build package, and get your Build Sheet.",
 };

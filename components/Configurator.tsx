@@ -560,9 +560,14 @@ export function Header() {
             className="h-6 w-auto transition-opacity hover:opacity-70"
           />
         </a>
+        {/* The app's name, and Beta until stakeholders sign off (owner, 2026-12-15). */}
+        <p className="mr-auto ml-3 pl-3 border-l border-line flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm font-semibold text-navy leading-tight">
+          Camper Van Designer
+          <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-navy">Beta</span>
+        </p>
         <a href="tel:+14807617175" className="text-right leading-tight">
-          <span className="block text-xs text-steel">Questions? Call us</span>
-          <span className="block text-base font-semibold text-navy">(480) 761-7175</span>
+          <span className="hidden sm:block text-xs text-steel">Questions? Call us</span>
+          <span className="block whitespace-nowrap text-sm sm:text-base font-semibold text-navy">(480) 761-7175</span>
         </a>
       </div>
     </header>
