@@ -140,6 +140,27 @@ for (const z0 of chassisZ) {
     return p;
   };
   const chassis = one((c) => c === "S170", "chassis");
+  /* The chassis carries an unpainted floor sheet on top of its wood floor.
+   * Over the cab nothing covers it, and the wood under it bled through as
+   * stripes (owner, 2026-12-14). Drop it; the wood floor shows instead. */
+  chassis.n.traverse((n) => {
+    const mesh = n.getMesh();
+    if (!mesh) return;
+    for (const p of mesh.listPrimitives()) {
+      const pos = p.getAttribute("POSITION")!;
+      const w = n.getWorldMatrix();
+      const v = [0, 0, 0];
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < pos.getCount(); i++) {
+        pos.getElement(i, v);
+        const y = w[1] * v[0] + w[5] * v[1] + w[9] * v[2] + w[13];
+        lo = Math.min(lo, y); hi = Math.max(hi, y);
+      }
+      // The sheet: unpainted, 16 mm thick, between the wood floor and the cabin
+      // floor. The seat pedestals are unpainted too but stand 30 cm tall.
+      if (!p.getMaterial() && hi - lo < 0.02 && hi < 0.1) p.dispose();
+    }
+  });
   const bed = one((c) => /^BD\d/.test(c), "bed");
   const counter = one((c) => /^PK\d/.test(c), "kitchenette counter");
   const len = (b: Box) => b.max[0] - b.min[0];
