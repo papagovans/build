@@ -1147,6 +1147,12 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
   const [open, setOpen] = useState<number[]>([]);
   const garage = loaded && codes.includes("SS01");
   const [shade, setShade] = useState(false);
+  /* No grey flash on load (owner, 2026-12-14): the effects load alongside the
+   * model and the view stays hidden until they are in, then fades up. Devices
+   * that skip the effects (and a failed load) show the plain view at once. */
+  const [fx, setFx] = useState<"wait" | "on" | "off">("wait");
+  useEffect(() => setFx(canShade() ? "on" : "off"), []);
+  const showView = fx === "off" || shade;
   /* Full screen (owner, 2026-12-14). The browser's own full screen where it
    * has one; iPhone Safari has none for a page element, so there the stage
    * just covers the page. Esc or the button brings it back either way. */
@@ -1265,8 +1271,14 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
         </svg>
       </button>
       <Script type="module" src={MODEL_VIEWER_SRC} strategy="afterInteractive" />
-      {loaded && canShade() && (
-        <Script type="module" src={EFFECTS_SRC} strategy="lazyOnload" onReady={() => setShade(true)} />
+      {fx === "on" && (
+        <Script
+          type="module"
+          src={EFFECTS_SRC}
+          strategy="afterInteractive"
+          onReady={() => setShade(true)}
+          onError={() => setFx("off")}
+        />
       )}
       <model-viewer
         ref={viewer}
@@ -1285,7 +1297,7 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
         shadow-softness="0.6"
         exposure="1.05"
         environment-image={STUDIO_LIGHT}
-        style={{ width: "100%", height: "100%" }}
+        style={{ width: "100%", height: "100%", opacity: showView ? 1 : 0, transition: "opacity 300ms ease-out" }}
       >
         {shade && (
           <effect-composer render-mode="quality" msaa={4}>
