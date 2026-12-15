@@ -133,6 +133,30 @@ for (const z0 of chassisZ) {
   }
   for (const n of scene.listChildren()) n.dispose();
   for (const p of parts) scene.addChild(p.n);
+  /* Mirrored copies (a part flipped in SketchUp) reach the web with their
+   * surfaces facing inward, so the light hits them from behind and they turn
+   * grey: a cabinet door on the Basecamp and Everest bases (owner, 2026-12-15).
+   * Every material is double sided, so turning the normals back is the fix. */
+  const det = (m: number[]) =>
+    m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
+  for (const p of parts)
+    p.n.traverse((n) => {
+      const mesh = n.getMesh();
+      if (!mesh || det(n.getWorldMatrix()) >= 0) return;
+      const own = mesh.clone();
+      n.setMesh(own);
+      for (const prim of own.listPrimitives()) {
+        const normals = prim.getAttribute("NORMAL");
+        if (!normals) continue;
+        const flipped = normals.clone();
+        const v = [0, 0, 0];
+        for (let i = 0; i < flipped.getCount(); i++) {
+          flipped.getElement(i, v);
+          flipped.setElement(i, [-v[0], -v[1], -v[2]]);
+        }
+        prim.setAttribute("NORMAL", flipped);
+      }
+    });
 
   const one = (pred: (c: string) => boolean, what: string) => {
     const p = parts.find((x) => pred(x.code));
