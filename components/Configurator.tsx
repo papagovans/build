@@ -2513,7 +2513,7 @@ const ELECTRICAL_PACKAGE: Option = {
   whatItIs: "Everything that makes and stores power, installed and wired as one system:",
   list: [
     "2 x 400W rooftop solar panels",
-    "420Ah lithium (LiFePO4) battery with battery monitor",
+    "460Ah Epoch lithium (LiFePO4) battery with battery monitor",
     "MPPT solar charge controller",
     "DC-DC charger, so driving charges the batteries",
     "3000W pure sine wave inverter/charger",
