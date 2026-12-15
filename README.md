@@ -233,6 +233,15 @@ back of the cab seats: that is how they are drawn. Each piece gets
 `<code>-in` (drops in from above and settles) and `<code>-out`, and the
 viewer runs several at once, so changing one choice only moves that piece.
 
+**Moving parts** (owner, 2026-12-15). The converter also rigs what a buyer
+can work: the fold-out table and the board below the counter flip up, the
+electrical cabinet door opens (drawn open in SketchUp, rested closed here),
+the Andes' storage lids lift, the Everest bed and table come down, and the
+Basecamp table drops with two cushions laid over it. Each gets `<id>-open`
+and `<id>-close` clips, and its dot's path goes into `lib/model-actions.json`,
+which the viewer reads. They are found by shape and material (`rig()` in the
+script), so re-export and rerun; nothing is measured by hand.
+
 ### Making a 3D model
 
 Export from SketchUp as `.glb` (the SimLab exporter), delete any placeholder

@@ -26,6 +26,7 @@ import {
   toggleExtra,
 } from "@/lib/modules";
 import { UPGRADES_CATEGORY_ID } from "@/lib/upgrades";
+import modelActions from "@/lib/model-actions.json";
 import {
   getFloorPlan,
   fitsVan,
@@ -1117,8 +1118,23 @@ function FactoryOptions({ van, selected, onToggle }: { van?: VanLength; selected
 type LineupViewerElement = HTMLElement & {
   appendAnimation(name: string, options?: { repetitions?: number; timeScale?: number }): void;
   detachAnimation(name: string, options?: { fade?: boolean }): void;
-  updateHotspot(config: { name: string; position: string }): void;
+  updateHotspot(config: { name: string; position: string; normal?: string }): void;
 };
+
+/* Parts that move at a click (owner, 2026-12-15): fold-out table, the board
+ * under the counter, the electrical cabinet door, the Andes' lids, the
+ * Everest bed, the Basecamp table. scripts/modular-models.ts writes, per bed,
+ * each one's clips ("<id>-open", "<id>-close"), the piece it belongs to (none
+ * for the bed's own) and its dot's path through the motion. */
+type ModelAction = { id: string; piece: string | null; labels: string[]; seconds: number; path: number[][]; normals: number[][] };
+const MODEL_ACTIONS = modelActions as Record<string, ModelAction[]>;
+const metres = (v: number[]) => v.map((x) => `${x}m`).join(" ");
+/** The dot's place a fraction f of the way through opening. */
+function along(path: number[][], f: number) {
+  const i = Math.min(path.length - 2, Math.floor(f * (path.length - 1)));
+  const t = f * (path.length - 1) - i;
+  return path[i].map((x, k) => x + (path[i + 1][k] - x) * t);
+}
 
 /* The garage slide-out's two trays, each opened by its own dot (owner,
  * 2026-10-27). Positions are the model's, printed by modular-models: each
@@ -1146,6 +1162,8 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
   const key = codes.join(",");
   const [open, setOpen] = useState<number[]>([]);
   const garage = loaded && codes.includes("SS01");
+  const [acted, setActed] = useState<string[]>([]);
+  const actions = loaded && bed ? (MODEL_ACTIONS[bed] ?? []).filter((a) => !a.piece || codes.includes(a.piece)) : [];
   const [shade, setShade] = useState(false);
   /* No grey flash on load (owner, 2026-12-14): the effects load alongside the
    * model and the view stays hidden until they are in, then fades up. Devices
@@ -1212,6 +1230,16 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
         el.appendAnimation(`${c}-out`, { repetitions: 1, timeScale });
       }
     shown.current = want;
+    // A part that leaves the van goes home shut, like the slide-out below.
+    setActed((o) =>
+      o.filter((id) => {
+        const a = MODEL_ACTIONS[bed ?? ""]?.find((x) => x.id === id);
+        if (!a?.piece || want.has(a.piece)) return true;
+        el.detachAnimation(`${id}-open`, { fade: false });
+        el.appendAnimation(`${id}-close`, { repetitions: 1, timeScale: 40 });
+        return false;
+      }),
+    );
     // A slide-out that leaves the van goes home with it, so it comes back shut.
     if (!want.has("SS01"))
       setOpen((o) => {
@@ -1239,6 +1267,26 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
       const t = ms ? Math.min(1, (now - start) / ms) : 1;
       const out = opening ? ease(t) : 1 - ease(t);
       el.updateHotspot({ name: `hotspot-tray-${n}`, position: trayDot(z, out) });
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  /** Opens or shuts one moving part, and carries its dot along. */
+  function toggleAction(a: ModelAction) {
+    const el = viewer.current;
+    if (!el) return;
+    const opening = !acted.includes(a.id);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.detachAnimation(`${a.id}-${opening ? "close" : "open"}`, { fade: false });
+    el.appendAnimation(`${a.id}-${opening ? "open" : "close"}`, { repetitions: 1, timeScale: reduce ? 40 : 1 });
+    setActed((o) => (opening ? [...o, a.id] : o.filter((x) => x !== a.id)));
+    const start = performance.now();
+    const ms = reduce ? 0 : a.seconds * 1000;
+    const step = (now: number) => {
+      const t = ms ? Math.min(1, (now - start) / ms) : 1;
+      const f = opening ? t : 1 - t;
+      el.updateHotspot({ name: `hotspot-${a.id}`, position: metres(along(a.path, f)), normal: metres(along(a.normals, f)) });
       if (t < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -1344,6 +1392,26 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
               <span aria-hidden="true" className="relative h-3.5 w-3.5 rounded-full bg-gold ring-2 ring-white shadow" />
             </button>
           ))}
+        {actions.map((a) => {
+          const on = acted.includes(a.id);
+          return (
+            <button
+              key={a.id}
+              type="button"
+              slot={`hotspot-${a.id}`}
+              data-position={metres(on ? a.path[a.path.length - 1] : a.path[0])}
+              data-normal={metres(on ? a.normals[a.normals.length - 1] : a.normals[0])}
+              aria-label={a.labels[on ? 1 : 0]}
+              title={a.labels[on ? 1 : 0]}
+              aria-pressed={on}
+              onClick={() => toggleAction(a)}
+              className="relative grid place-items-center h-7 w-7 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy rounded-full"
+            >
+              <span aria-hidden="true" className="absolute h-4 w-4 rounded-full bg-gold opacity-75 motion-safe:animate-ping" />
+              <span aria-hidden="true" className="relative h-3.5 w-3.5 rounded-full bg-gold ring-2 ring-white shadow" />
+            </button>
+          );
+        })}
       </model-viewer>
       {/* The page's hints sit under the stage, out of sight in full screen. */}
       {big && (
