@@ -409,6 +409,8 @@ function fitFans(doc: Document) {
     const NW = <Mat>W.map((x, i) => (i < 12 ? (i % 4 === 3 ? x : x * s) : i < 15 ? s * (x - P[i - 12]) + Q[i - 12] : x));
     const parent = fan.getParentNode();
     fan.setMatrix(parent ? mul(invAffine(parent.getWorldMatrix()), NW) : NW);
+    const got = fan.getWorldMatrix();
+    if (got.some((x, i) => Math.abs(x - NW[i]) > 1e-6)) throw new Error(`fan ${fan.getName()}: did not land where it was aimed`);
     if (process.env.DEBUG) console.log(`fan: hole r ${(hr * 1000).toFixed(1)} mm, moved ${((Q[u] - P[u]) * 1000).toFixed(1)}/${((Q[w] - P[w]) * 1000).toFixed(1)}/${((Q[ax] - P[ax]) * 1000).toFixed(1)} mm, scale ${s.toFixed(3)}`);
   }
 }
@@ -426,8 +428,8 @@ function invAffine(m: number[]) {
   const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
   const det = a * A + b * B + c * C;
   const inv = [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map((x) => x / det);
-  // inv is row-major 3x3 of the inverse; write column-major with translation.
-  const r = [inv[0], inv[3], inv[6], 0, inv[1], inv[4], inv[7], 0, inv[2], inv[5], inv[8], 0, 0, 0, 0, 1];
+  // The cofactors above treat the columns as rows, so inv is already the inverse in column-major order.
+  const r = [inv[0], inv[1], inv[2], 0, inv[3], inv[4], inv[5], 0, inv[6], inv[7], inv[8], 0, 0, 0, 0, 1];
   for (let k = 0; k < 3; k++) r[12 + k] = -(r[k] * m[12] + r[4 + k] * m[13] + r[8 + k] * m[14]);
   return r as Mat;
 }
