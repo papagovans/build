@@ -116,6 +116,7 @@ const sheetOf = (b: Box) => chassisZ.filter((z) => z <= b.min[2] + 1).pop()!;
 for (const z0 of chassisZ) {
   const doc = await io.read(input);
   await gradeMaterials(doc);
+  fitFans(doc);
   const scene = doc.getRoot().listScenes()[0];
 
   type Part = { code: string; n: Node; box: Box };
@@ -347,4 +348,86 @@ function splitTrays(doc: Document, pieces: { code: string; inner: Node }[], tray
     }
     console.log(`  SS01 tray ${i + 1}: slides ${(SLIDE * length).toFixed(3)} m`);
   });
+}
+
+/* The equipment fan behind each bed's round vent (owner, 2026-12-15): drawn
+ * a few mm off the hole's centre, 115 mm across in a 127 mm hole and 11 mm
+ * deep in a 15 mm panel, so it looked lopsided. Measure the hole from the
+ * panel around the fan, then centre the cage on it, scale it to the hole less
+ * 1 mm a side and set it 2 mm back from the outer face, like the shop's. */
+function fitFans(doc: Document) {
+  type V = [number, number, number];
+  const world = (n: Node, out: V[], skip?: Set<Node>) =>
+    n.traverse((c) => {
+      const mesh = c.getMesh();
+      if (!mesh || skip?.has(c)) return;
+      const w = c.getWorldMatrix();
+      for (const p of mesh.listPrimitives()) {
+        const a = p.getAttribute("POSITION")!;
+        const v = [0, 0, 0];
+        for (let i = 0; i < a.getCount(); i++) {
+          a.getElement(i, v);
+          out.push([0, 1, 2].map((k) => w[k] * v[0] + w[4 + k] * v[1] + w[8 + k] * v[2] + w[12 + k]) as V);
+        }
+      }
+    });
+  const box = (P: V[]) => [0, 1, 2].map((k) => [Math.min(...P.map((p) => p[k])), Math.max(...P.map((p) => p[k]))]);
+  for (const fan of doc.getRoot().listNodes().filter((n) => /Equipment Fan/.test(n.getName()))) {
+    let cageNode: Node | undefined;
+    fan.traverse((n) => { if (!cageNode && n.getName() === "Fan Cage") cageNode = n; });
+    const F: V[] = [], C: V[] = [];
+    world(fan, F);
+    if (cageNode) world(cageNode, C);
+    if (!C.length) { console.warn(`fan ${fan.getName()}: no "Fan Cage" inside, left as drawn`); continue; }
+    const fb = box(F), cb = box(C);
+    const ax = [0, 1, 2].reduce((a, k) => (fb[k][1] - fb[k][0] < fb[a][1] - fb[a][0] ? k : a), 0); // airflow axis
+    const [u, w] = [0, 1, 2].filter((k) => k !== ax);
+    const mid = (b: number[][], k: number) => (b[k][0] + b[k][1]) / 2;
+    const out = mid(cb, ax) < mid(fb, ax) ? -1 : 1; // the cage is on the outside
+    // The panel: every vertex around the fan's axis at hole-ish radius, not the fan's own.
+    const mine = new Set<Node>();
+    fan.traverse((n) => mine.add(n));
+    let host = fan.getParentNode(); // the bed the fan sits in, panel included
+    while (host && !/^BD\d/.test(host.getName())) host = host.getParentNode();
+    const H: V[] = [];
+    if (host) world(host, H, mine);
+    const ring = H.filter((p) => {
+      const r = Math.hypot(p[u] - mid(cb, u), p[w] - mid(cb, w));
+      return r > 0.045 && r < 0.075 && Math.abs(p[ax] - mid(fb, ax)) < 0.06;
+    });
+    const hole = ring;
+    if (hole.length < 16) { console.warn(`fan ${fan.getName()}: no hole found around it, left as drawn`); continue; }
+    const hu = hole.reduce((s, p) => s + p[u], 0) / hole.length, hw = hole.reduce((s, p) => s + p[w], 0) / hole.length;
+    const hr = hole.reduce((s, p) => s + Math.hypot(p[u] - hu, p[w] - hw), 0) / hole.length;
+    const face = out < 0 ? Math.min(...hole.map((p) => p[ax])) : Math.max(...hole.map((p) => p[ax]));
+    const s = (hr - 0.001) / ((cb[u][1] - cb[u][0] + cb[w][1] - cb[w][0]) / 4);
+    const P: V = [0, 0, 0], Q: V = [0, 0, 0];
+    P[u] = mid(cb, u); P[w] = mid(cb, w); P[ax] = out < 0 ? cb[ax][0] : cb[ax][1];
+    Q[u] = hu; Q[w] = hw; Q[ax] = face - out * 0.002;
+    // New world = s * (old world - P) + Q; back into the fan's parent frame.
+    const W = fan.getWorldMatrix();
+    const NW = <Mat>W.map((x, i) => (i < 12 ? (i % 4 === 3 ? x : x * s) : i < 15 ? s * (x - P[i - 12]) + Q[i - 12] : x));
+    const parent = fan.getParentNode();
+    fan.setMatrix(parent ? mul(invAffine(parent.getWorldMatrix()), NW) : NW);
+    if (process.env.DEBUG) console.log(`fan: hole r ${(hr * 1000).toFixed(1)} mm, moved ${((Q[u] - P[u]) * 1000).toFixed(1)}/${((Q[w] - P[w]) * 1000).toFixed(1)}/${((Q[ax] - P[ax]) * 1000).toFixed(1)} mm, scale ${s.toFixed(3)}`);
+  }
+}
+
+/** Column-major 4x4 product a*b. */
+function mul(a: number[], b: number[]) {
+  const r = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let row = 0; row < 4; row++) for (let k = 0; k < 4; k++) r[c * 4 + row] += a[k * 4 + row] * b[c * 4 + k];
+  return r as Mat;
+}
+type Mat = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+/** Inverse of an affine column-major 4x4. */
+function invAffine(m: number[]) {
+  const [a, b, c, , d, e, f, , g, h, i] = m;
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  const inv = [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map((x) => x / det);
+  // inv is row-major 3x3 of the inverse; write column-major with translation.
+  const r = [inv[0], inv[3], inv[6], 0, inv[1], inv[4], inv[7], 0, inv[2], inv[5], inv[8], 0, 0, 0, 0, 1];
+  for (let k = 0; k < 3; k++) r[12 + k] = -(r[k] * m[12] + r[4 + k] * m[13] + r[8 + k] * m[14]);
+  return r as Mat;
 }
