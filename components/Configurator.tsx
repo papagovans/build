@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import Image from "next/image";
 import Link from "next/link";
 import Script from "next/script";
+import { Permanent_Marker } from "next/font/google";
 import {
   type Layout,
   type Piece,
@@ -110,6 +111,9 @@ const COLOR_CATEGORY = "finishes";
  * browser picks up where they left off instead of starting over. Device only:
  * neither ever rides in the URL, and a shared ?b= link beats the saved build. */
 const CUSTOMER_KEY = "pv_customer";
+/* Set once a buyer has made their first move, so the Start Here hint stays gone. */
+const HINT_KEY = "pv_hint_van";
+const marker = Permanent_Marker({ weight: "400", subsets: ["latin"] });
 const BUILD_KEY = "pv_build";
 
 /* The marketing site the header logo returns to. Env so it can be pointed at
@@ -959,6 +963,15 @@ function StepVanLength({
   const active = getVanLength(catalog, selectedId ?? "") ?? vanLengths[0];
   const chosenMake = selectedId ? getVanLength(catalog, selectedId)?.make : undefined;
   const [openMake, setOpenMake] = useState(chosenMake ?? vanLengths[0]?.make);
+  /* Testers found the wizard hard to start (owner, 2026-12-16): a hand-drawn
+   * note points at the van card until the buyer's first click in it. */
+  const [hint, setHint] = useState(false);
+  useEffect(() => setHint(!localStorage.getItem(HINT_KEY)), []);
+  const firstMove = () => {
+    if (!hint) return;
+    setHint(false);
+    localStorage.setItem(HINT_KEY, "1");
+  };
 
   return (
     <section>
@@ -994,7 +1007,8 @@ function StepVanLength({
           )}
         </div>
 
-        <div className="space-y-3">
+        <div className="relative space-y-3" onClickCapture={firstMove}>
+          {hint && <StartHint />}
           {VAN_MAKES.map((make) => {
             const vans = vanLengths.filter((v) => v.make === make.id);
             if (vans.length === 0) return null;
@@ -1062,6 +1076,36 @@ function StepVanLength({
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * "Start here!" in marker, with a squiggly arrow down to the van card. The
+ * displacement filter roughens the stroke like a felt tip; the throb stops for
+ * anyone who asked their device for less motion. Decorative: the step's own
+ * heading already says what to do, so screen readers skip it.
+ */
+function StartHint() {
+  return (
+    <div aria-hidden="true" className="start-hint pointer-events-none absolute right-2 -top-36 z-10 flex flex-col items-end sm:-top-40">
+      <p className={`${marker.className} -rotate-3 text-right text-xl leading-tight text-navy sm:text-2xl`}>
+        Start here!
+        <br />
+        Select your van.
+      </p>
+      <svg width="120" height="92" viewBox="0 0 120 92" fill="none" className="mr-16 -mt-1 overflow-visible">
+        <defs>
+          <filter id="marker-rough" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" />
+            <feDisplacementMap in="SourceGraphic" scale="3" />
+          </filter>
+        </defs>
+        <g filter="url(#marker-rough)" stroke="#e8b90f" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M100 6 C 86 14, 96 30, 80 34 S 58 26, 60 42 S 74 58, 54 66 C 42 71, 34 76, 24 84" />
+          <path d="M22 66 L 22 86 L 42 84" />
+        </g>
+      </svg>
+    </div>
   );
 }
 

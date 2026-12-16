@@ -80,3 +80,12 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: -0.01em;
   color: var(--color-navy);
 }
+
+/* The Start Here hint's throb (Configurator.tsx, StartHint). */
+@keyframes start-hint-throb {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .start-hint { animation: start-hint-throb 1.6s ease-in-out infinite; transform-origin: 70% 100%; }
+}
