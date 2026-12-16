@@ -832,13 +832,6 @@ function StepIntro({
           Start My Build →
         </button>
 
-        <button
-          type="button"
-          onClick={onContinue}
-          className="w-full text-xs uppercase tracking-widest text-steel hover:text-navy transition-colors"
-        >
-          Skip for now
-        </button>
       </form>
     </section>
   );
