@@ -113,6 +113,8 @@ const COLOR_CATEGORY = "finishes";
 const CUSTOMER_KEY = "pv_customer";
 /* Set once a buyer has made their first move, so the Start Here hint stays gone. */
 const HINT_KEY = "pv_hint_van";
+/* How far each step's hint sequence has got, e.g. {"bed":1} once a bed is clicked. */
+const STEP_HINTS_KEY = "pv_hints";
 const marker = Permanent_Marker({ weight: "400", subsets: ["latin"] });
 const BUILD_KEY = "pv_build";
 
@@ -1008,7 +1010,7 @@ function StepVanLength({
         </div>
 
         <div className="relative space-y-3" onClickCapture={firstMove}>
-          {hint && <StartHint />}
+          {hint && <MarkerHint floating lines={["Start here!", "Select your van."]} />}
           {VAN_MAKES.map((make) => {
             const vans = vanLengths.filter((v) => v.make === make.id);
             if (vans.length === 0) return null;
@@ -1080,20 +1082,59 @@ function StepVanLength({
 }
 
 /**
- * "Start here!" in marker, with a squiggly arrow down to the van card. The
- * displacement filter roughens the stroke like a felt tip; the throb stops for
- * anyone who asked their device for less motion. Decorative: the step's own
- * heading already says what to do, so screen readers skip it.
+ * Hand holding (owner, 2026-12-16): each step points at its first choice,
+ * then, once that is clicked, at the next. Remembered, so a returning buyer
+ * is not walked through it twice. Nothing shows until the memory is read.
  */
-function StartHint() {
+function useStepHints() {
+  const [hints, setHints] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    try {
+      setHints(JSON.parse(localStorage.getItem(STEP_HINTS_KEY) ?? "{}"));
+    } catch {
+      setHints({});
+    }
+  }, []);
+  const hintAt = (seq: string, i: number) => !!hints && (hints[seq] ?? 0) === i;
+  const passed = (seq: string, i: number) =>
+    setHints((h) => {
+      const next = { ...h, [seq]: Math.max(h?.[seq] ?? 0, i + 1) };
+      localStorage.setItem(STEP_HINTS_KEY, JSON.stringify(next));
+      return next;
+    });
+  return { hintAt, passed };
+}
+
+/**
+ * A hand-drawn note in marker with a squiggly arrow down to what it means
+ * (owner, 2026-12-16: testers found the wizard hard to start). The
+ * displacement filter roughens the stroke like a felt tip; the throb stops for
+ * anyone who asked their device for less motion. Decorative: each step's own
+ * heading already says what to do, so screen readers skip it. Floating sits
+ * above its parent's top edge; otherwise it takes its own room above the list.
+ */
+function MarkerHint({ lines, floating = false, follow = false }: { lines: string[]; floating?: boolean; follow?: boolean }) {
+  /* A follow-up hint appears after a click and may be below the fold: bring
+   * it and the choices under it into view, gently. */
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!follow) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const r = ref.current?.getBoundingClientRect();
+    if (r && (r.top < 180 || r.bottom > window.innerHeight - 120)) ref.current!.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+  }, [follow]);
   return (
-    <div aria-hidden="true" className="start-hint pointer-events-none absolute right-2 -top-36 z-10 flex flex-col items-end sm:-top-40">
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className={`start-hint pointer-events-none flex flex-col items-end ${floating ? "absolute right-2 -top-36 z-10 sm:-top-40" : "mb-1"}`}
+    >
       <p className={`${marker.className} -rotate-3 text-right text-xl leading-tight text-navy sm:text-2xl`}>
-        Start here!
-        <br />
-        Select your van.
+        {lines.map((l, i) => (
+          <span key={i} className="block">{l}</span>
+        ))}
       </p>
-      <svg width="120" height="92" viewBox="0 0 120 92" fill="none" className="mr-16 -mt-1 overflow-visible">
+      <svg width="120" height={floating ? 92 : 64} viewBox={floating ? "0 0 120 92" : "0 0 120 64"} fill="none" className="mr-16 -mt-1 overflow-visible">
         <defs>
           <filter id="marker-rough" x="-10%" y="-10%" width="120%" height="120%">
             <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" />
@@ -1101,8 +1142,17 @@ function StartHint() {
           </filter>
         </defs>
         <g filter="url(#marker-rough)" stroke="#e8b90f" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M100 6 C 86 14, 96 30, 80 34 S 58 26, 60 42 S 74 58, 54 66 C 42 71, 34 76, 24 84" />
-          <path d="M22 66 L 22 86 L 42 84" />
+          {floating ? (
+            <>
+              <path d="M100 6 C 86 14, 96 30, 80 34 S 58 26, 60 42 S 74 58, 54 66 C 42 71, 34 76, 24 84" />
+              <path d="M22 66 L 22 86 L 42 84" />
+            </>
+          ) : (
+            <>
+              <path d="M100 4 C 88 12, 96 24, 80 28 S 60 22, 60 36 C 58 46, 40 50, 26 58" />
+              <path d="M24 42 L 24 60 L 42 58" />
+            </>
+          )}
         </g>
       </svg>
     </div>
@@ -1594,6 +1644,7 @@ function StepModular({
 }) {
   const catalog = useCatalog();
   const choose = (id: Slot["id"]) => (code: string) => onChange((l) => pick(l, id, code));
+  const { hintAt, passed } = useStepHints();
   const heading = {
     [BED_STEP]: {
       title: "Choose Your Bed",
@@ -1660,17 +1711,29 @@ function StepModular({
         <div className="space-y-8">
           {step === BED_STEP && (
             <>
-              <Choices onDetails={details} label="Bed" pieces={slot("BD").pieces} selected={layout.picks.BD} onSelect={choose("BD")} />
+              <div>
+                {hintAt("bed", 0) && <MarkerHint lines={["Choose your", "bed configuration."]} />}
+                <Choices onDetails={details} label="Bed" pieces={slot("BD").pieces} selected={layout.picks.BD} onSelect={(c) => { choose("BD")(c); passed("bed", 0); }} />
+              </div>
               {piecesFor("BC", layout).length > 0 && (
-                <Choices onDetails={details} label="Bed Cap" pieces={piecesFor("BC", layout)} selected={layout.picks.BC} onSelect={choose("BC")} />
+                <div>
+                  {hintAt("bed", 1) && <MarkerHint follow lines={["Now choose", "your bed cap."]} />}
+                  <Choices onDetails={details} label="Bed Cap" pieces={piecesFor("BC", layout)} selected={layout.picks.BC} onSelect={(c) => { choose("BC")(c); passed("bed", 1); }} />
+                </div>
               )}
             </>
           )}
           {step === DRIVER_STEP && (
             <>
-              <Choices onDetails={details} label="Shower" pieces={slot("SH").pieces} selected={layout.picks.SH} onSelect={choose("SH")} />
+              <div>
+                {hintAt("driver", 0) && <MarkerHint lines={["Choose a shower", "or a large closet."]} />}
+                <Choices onDetails={details} label="Shower" pieces={slot("SH").pieces} selected={layout.picks.SH} onSelect={(c) => { choose("SH")(c); passed("driver", 0); }} />
+              </div>
               {living.length ? (
-                <Choices onDetails={details} label="Living Room" pieces={living} selected={layout.picks.LR} onSelect={choose("LR")} />
+                <div>
+                  {hintAt("driver", 1) && <MarkerHint follow lines={["Choose your living", "room configuration."]} />}
+                  <Choices onDetails={details} label="Living Room" pieces={living} selected={layout.picks.LR} onSelect={(c) => { choose("LR")(c); passed("driver", 1); }} />
+                </div>
               ) : (
                 <p className="text-sm text-steel">Choose shower or no shower to see the living rooms that fit.</p>
               )}
@@ -1694,21 +1757,30 @@ function StepModular({
                   ))}
                 </ul>
               </div>
-              <Choices onDetails={details} label="Kitchenette Insert" pieces={piecesFor("PI", layout)} selected={layout.picks.PI} onSelect={choose("PI")} />
-              <Choices onDetails={details} label="Kitchen Uppers" pieces={piecesFor("PU", layout)} selected={layout.picks.PU} onSelect={choose("PU")} />
+              <div>
+                {hintAt("passenger", 0) && <MarkerHint lines={["Choose your", "kitchenette insert."]} />}
+                <Choices onDetails={details} label="Kitchenette Insert" pieces={piecesFor("PI", layout)} selected={layout.picks.PI} onSelect={(c) => { choose("PI")(c); passed("passenger", 0); }} />
+              </div>
+              <div>
+                {hintAt("passenger", 1) && <MarkerHint follow lines={["Choose kitchen uppers,", "with or without microwave."]} />}
+                <Choices onDetails={details} label="Kitchen Uppers" pieces={piecesFor("PU", layout)} selected={layout.picks.PU} onSelect={(c) => { choose("PU")(c); passed("passenger", 1); }} />
+              </div>
             </>
           )}
           {step === EXTRAS_STEP && (
+            <div>
+            {hintAt("extras", 0) && <MarkerHint lines={["Now you can add", "some goodies!"]} />}
             <ul aria-label="Extras" className="divide-y divide-line border-y border-line">
               {extrasFor(layout).map((piece) => {
                 const on = layout.extras.includes(piece.code);
                 return (
                   <li key={piece.code}>
-                    <ChoiceRow piece={piece} on={on} role="checkbox" onDetails={details} onClick={() => onChange((l) => toggleExtra(l, piece.code))} />
+                    <ChoiceRow piece={piece} on={on} role="checkbox" onDetails={details} onClick={() => { onChange((l) => toggleExtra(l, piece.code)); passed("extras", 0); }} />
                   </li>
                 );
               })}
             </ul>
+            </div>
           )}
         </div>
       </div>
@@ -2669,6 +2741,7 @@ function StepIncluded({
   const total = catalog.pricing.base[van?.size === "short" ? "short" : "long"];
   const upgrades = upgradesFor(catalog, vanLengthId);
   const sections = equipmentSections(catalog, vanLengthId);
+  const { hintAt, passed } = useStepHints();
 
   return (
     <section>
@@ -2677,6 +2750,11 @@ function StepIncluded({
         title="Equipment"
         blurb={`Each section starts with what comes in every Papago van at +$0 (${formatPrice(total)} of the price in all), then the upgrades you can add. Tap a photo for the details; the total updates as you go. Where an upgrade replaces something, the price is the difference.`}
       />
+      {hintAt("equipment", 0) && (
+        <div className="-mb-10 mt-2">
+          <MarkerHint lines={["Choose any upgrades.", "Many items are included", "in your standard build."]} />
+        </div>
+      )}
       {sections.map((c) => (
         <section key={c} id={anchorOf(c)} className="scroll-mt-[260px] pt-6">
           <h2 className="brand-heading text-xl text-navy border-b border-black/10 pb-2 mb-4">{SECTION_LABEL[c] ?? c}</h2>
@@ -2685,7 +2763,7 @@ function StepIncluded({
               <OptionCard key={o.id} option={o} state="included" selected={[]} onToggle={() => {}} onExpand={setExpanded} />
             ))}
             {upgrades.filter((o) => sectionOf(o) === c).map((o) => (
-              <OptionCard key={o.id} option={o} state="choosable" selected={selected} onToggle={onToggle} onExpand={setExpanded} />
+              <OptionCard key={o.id} option={o} state="choosable" selected={selected} onToggle={(id) => { onToggle(id); passed("equipment", 0); }} onExpand={setExpanded} />
             ))}
           </div>
         </section>
@@ -2718,6 +2796,7 @@ function StepSummary({
   const replaced = new Set(build.selected.map((id) => getOption(catalog, id)?.replaces).filter(Boolean));
   const base = baseItemsFor(catalog, build.vanLengthId).filter((b) => !replaced.has(b.code));
   const [pdfState, setPdfState] = useState<"idle" | "working" | "error">("idle");
+  const { hintAt, passed } = useStepHints();
 
   async function downloadBuildSheet() {
     setPdfState("working");
@@ -2759,7 +2838,7 @@ function StepSummary({
             <h3 className="brand-heading text-2xl">{planName}</h3>
             <p className="text-sm text-steel">
               {van ? vanLabel(van) : ""}
-              {build.layout ? <span className="font-mono"> \u00b7 {fullCode(build.layout, catalog.pricing.vans[build.vanLengthId ?? ""]?.code)}</span> : null}
+              {build.layout ? <span className="font-mono"> · {fullCode(build.layout, catalog.pricing.vans[build.vanLengthId ?? ""]?.code)}</span> : null}
             </p>
           </div>
         </div>
@@ -2822,6 +2901,11 @@ function StepSummary({
           {VAN_NOTE} Final pricing is confirmed after a build consultation.
         </p>
 
+        {hintAt("sheet", 0) && (
+          <div className="mt-6 -mb-6">
+            <MarkerHint lines={["Confirm all of your selections,", "then download your", "build sheet and save!"]} />
+          </div>
+        )}
         <div className="mt-8 p-6 rounded-lg bg-cream text-center">
           <p className="brand-heading text-lg">Download Your Build Sheet</p>
           <p className="mt-1 text-sm text-steel">
@@ -2829,7 +2913,7 @@ function StepSummary({
             out, ready to bring to a build consultation.
           </p>
           <button
-            onClick={downloadBuildSheet}
+            onClick={() => { passed("sheet", 0); downloadBuildSheet(); }}
             disabled={pdfState === "working"}
             className="mt-4 px-8 py-3 rounded-full bg-gold text-navy text-sm font-semibold hover:brightness-95 disabled:opacity-60 disabled:cursor-wait transition"
           >
