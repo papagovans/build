@@ -1246,7 +1246,21 @@ const trayDot = (z: number, out: number) => `${TRAY_DOT.x - TRAY_DOT.slide * out
  * piece in place; the other clip is stopped before one starts, so the two
  * never blend. The camera turns to face the side the step is about.
  */
-function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?: string; codes: string[]; orbit: string }) {
+function LineupStage({
+  vanId,
+  bed,
+  codes,
+  orbit,
+  big = false,
+  onToggleBig,
+}: {
+  vanId: string | null;
+  bed?: string;
+  codes: string[];
+  orbit: string;
+  big?: boolean;
+  onToggleBig: () => void;
+}) {
   const viewer = useRef<LineupViewerElement>(null);
   const [loaded, setLoaded] = useState(false);
   const shown = useRef(new Set<string>());
@@ -1263,36 +1277,6 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
   const [fx, setFx] = useState<"wait" | "on" | "off">("wait");
   useEffect(() => setFx(canShade() ? "on" : "off"), []);
   const showView = fx === "off" || shade;
-  /* Full screen (owner, 2026-12-14). The browser's own full screen where it
-   * has one; iPhone Safari has none for a page element, so there the stage
-   * just covers the page. Esc or the button brings it back either way. */
-  const stage = useRef<HTMLDivElement>(null);
-  const [big, setBig] = useState(false);
-  useEffect(() => {
-    const sync = () => setBig(document.fullscreenElement === stage.current);
-    document.addEventListener("fullscreenchange", sync);
-    return () => document.removeEventListener("fullscreenchange", sync);
-  }, []);
-  useEffect(() => {
-    if (!big) return;
-    // The sticky column around the stage is its own stacking context, so the
-    // header and price bar would sit on top; lift the column while it is open.
-    const column = stage.current?.parentElement;
-    if (column) column.style.zIndex = "100";
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("keydown", esc);
-      if (column) column.style.zIndex = "";
-    };
-  }, [big]);
-  function toggleBig() {
-    if (document.fullscreenElement) return void document.exitFullscreen();
-    if (big) return setBig(false);
-    if (stage.current?.requestFullscreen) stage.current.requestFullscreen().catch(() => setBig(true));
-    else setBig(true);
-  }
-
   useEffect(() => {
     const el = viewer.current;
     if (!el) return;
@@ -1388,16 +1372,15 @@ function LineupStage({ vanId, bed, codes, orbit }: { vanId: string | null; bed?:
     /* Square for the most room to look around (owner, 2026-10-27), but never
      * taller than the screen leaves under the header and the price bar. */
     <div
-      ref={stage}
       className={
         big
-          ? "fixed inset-0 z-[100] bg-offwhite"
+          ? "relative h-full w-full bg-offwhite"
           : "relative aspect-square max-h-[calc(100svh-15rem)] w-full rounded-2xl overflow-hidden bg-offwhite"
       }
     >
       <button
         type="button"
-        onClick={toggleBig}
+        onClick={onToggleBig}
         aria-label={big ? "Exit full screen" : "View full screen"}
         title={big ? "Exit full screen (Esc)" : "Full screen"}
         className="absolute right-3 top-3 z-10 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-navy shadow ring-1 ring-line hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
@@ -1622,6 +1605,164 @@ function stageCodes(layout: Layout, step: number) {
   return [...picked, ...(kitchen ? standardFor(layout).map((p) => p.code) : []), ...layout.extras];
 }
 
+const PANEL_TABS = [
+  { step: BED_STEP, label: "Bed" },
+  { step: DRIVER_STEP, label: "Driver" },
+  { step: PASSENGER_STEP, label: "Passenger" },
+  { step: EXTRAS_STEP, label: "Extras" },
+];
+
+/**
+ * The build's choices floating over the full-screen 3D view (owner,
+ * 2026-12-16). Drag it by its title bar anywhere on screen, close it with
+ * the X, and bring it back with Edit build. Compact on purpose: a name, a
+ * price and a dot; the full descriptions stay on the page.
+ */
+function BuildPanel({
+  tab,
+  onTab,
+  groups,
+  onDone,
+}: {
+  tab: number;
+  onTab: (step: number) => void;
+  groups: Record<number, { label: string; pieces: Piece[]; selected: string[]; multi?: boolean; onPick: (code: string) => void }[]>;
+  onDone: () => void;
+}) {
+  const catalog = useCatalog();
+  const [open, setOpen] = useState(true);
+  const [at, setAt] = useState({ x: 0, y: 0 });
+  const box = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
+  // A new screen size (a phone turned, a window resized) puts it back home.
+  useEffect(() => {
+    const home = () => setAt({ x: 0, y: 0 });
+    window.addEventListener("resize", home);
+    return () => window.removeEventListener("resize", home);
+  }, []);
+
+  function startDrag(e: React.PointerEvent) {
+    if ((e.target as HTMLElement).closest("button")) return;
+    drag.current = { px: e.clientX, py: e.clientY, x: at.x, y: at.y };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function moveDrag(e: React.PointerEvent) {
+    const d = drag.current;
+    const r = box.current?.getBoundingClientRect();
+    if (!d || !r) return;
+    // Keep at least the title bar on screen.
+    const x = d.x + e.clientX - d.px;
+    const y = d.y + e.clientY - d.py;
+    const left = r.left - at.x + x;
+    const top = r.top - at.y + y;
+    setAt({
+      x: x - Math.min(0, left + r.width - 80) - Math.max(0, left - window.innerWidth + 80),
+      y: y - Math.min(0, top) - Math.max(0, top - window.innerHeight + 48),
+    });
+  }
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setAt({ x: 0, y: 0 });
+          setOpen(true);
+        }}
+        className="absolute right-16 top-3 z-10 flex h-10 items-center gap-2 rounded-full bg-gold px-4 text-sm font-semibold text-navy shadow ring-1 ring-black/10 hover:bg-gold-deep"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h10" />
+        </svg>
+        Edit build
+      </button>
+    );
+
+  return (
+    <div
+      ref={box}
+      role="dialog"
+      aria-label="Edit your build"
+      style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
+      className="absolute inset-x-3 bottom-3 z-10 flex max-h-[45%] flex-col sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-16 sm:w-80 sm:max-h-[calc(100%-5rem)] overflow-hidden rounded-xl bg-white/95 shadow-2xl ring-1 ring-black/10 backdrop-blur"
+    >
+      <div
+        onPointerDown={startDrag}
+        onPointerMove={moveDrag}
+        onPointerUp={() => (drag.current = null)}
+        className="flex cursor-grab touch-none select-none items-center gap-2 bg-navy px-3 py-2 text-white active:cursor-grabbing"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="opacity-60" aria-hidden="true">
+          <circle cx="8" cy="6" r="1.6" /><circle cx="16" cy="6" r="1.6" /><circle cx="8" cy="12" r="1.6" /><circle cx="16" cy="12" r="1.6" /><circle cx="8" cy="18" r="1.6" /><circle cx="16" cy="18" r="1.6" />
+        </svg>
+        <p className="flex-1 text-sm font-semibold">Edit your build</p>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          aria-label="Close the build panel"
+          title="Close"
+          className="grid h-7 w-7 place-items-center rounded-full hover:bg-white/15"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+      <div role="tablist" aria-label="Build steps" className="grid grid-cols-4 gap-1 border-b border-line p-1.5">
+        {PANEL_TABS.map((t) => (
+          <button
+            key={t.step}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.step}
+            onClick={() => onTab(t.step)}
+            className={`rounded-md px-1 py-1.5 text-xs font-semibold transition-colors ${tab === t.step ? "bg-navy text-white" : "text-steel hover:bg-offwhite"}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 space-y-4 overflow-y-auto p-3">
+        {(groups[tab] ?? []).map((g) =>
+          g.pieces.length ? (
+            <div key={g.label}>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-steel">{g.label}</p>
+              <ul role={g.multi ? undefined : "radiogroup"} aria-label={g.label} className="space-y-1">
+                {g.pieces.map((p) => {
+                  const on = g.selected.includes(p.code);
+                  const price = piecePrice(catalog.pricing.layout, p.code);
+                  return (
+                    <li key={p.code}>
+                      <button
+                        type="button"
+                        role={g.multi ? "checkbox" : "radio"}
+                        aria-checked={on}
+                        onClick={() => g.onPick(p.code)}
+                        className={`flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left text-sm transition-colors ${on ? "border-gold bg-gold/15" : "border-line hover:border-steel/50"}`}
+                      >
+                        <span aria-hidden="true" className={`h-3 w-3 shrink-0 border ${g.multi ? "rounded" : "rounded-full"} ${on ? "border-gold bg-gold" : "border-steel/40"}`} />
+                        <span className="flex-1 font-medium text-navy leading-tight">{p.name}</span>
+                        <span className="text-xs text-steel">{price > 0 ? `+${formatPrice(price)}` : "+$0"}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : (
+            <p key={g.label} className="text-xs text-steel">Choose shower or no shower to see the living rooms that fit.</p>
+          ),
+        )}
+      </div>
+      <div className="border-t border-line p-2">
+        <button type="button" onClick={onDone} className="w-full rounded-full bg-gold py-2 text-sm font-semibold text-navy hover:bg-gold-deep">
+          Done, back to the page
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The four modular steps (owner, 2026-10-26): bed, driver side, passenger
  * side, add-ons. One component for all four so the 3D view stays mounted
@@ -1667,9 +1808,69 @@ function StepModular({
   /* Phases switched off in the 3D view, so a buyer can look at one part of
    * the van on its own (owner, 2026-10-26). View only: the build keeps them. */
   const [hidden, setHidden] = useState<string[]>([]);
-  const codes = stageCodes(layout, step).filter((c) => !hidden.includes(phaseOf(c)));
   const [detail, setDetail] = useState<Option | null>(null);
   const details = (piece: Piece) => setDetail(pieceOption(piece, catalog));
+
+  /* Full screen (owner, 2026-12-14). The browser's own full screen where it
+   * has one; iPhone Safari has none for a page element, so there the frame
+   * just covers the page. Esc or the button brings it back either way. The
+   * frame holds the 3D view and the build panel together, so picking a new
+   * bed (which remounts the view) does not drop out of full screen. */
+  const frame = useRef<HTMLDivElement>(null);
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    const sync = () => setBig(document.fullscreenElement === frame.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  useEffect(() => {
+    if (!big) return;
+    // The sticky column around the frame is its own stacking context, so the
+    // header and price bar would sit on top; lift the column while it is open.
+    const column = frame.current?.parentElement;
+    if (column) column.style.zIndex = "100";
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("keydown", esc);
+      if (column) column.style.zIndex = "";
+    };
+  }, [big]);
+  function toggleBig() {
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    if (big) return setBig(false);
+    if (frame.current?.requestFullscreen) frame.current.requestFullscreen().catch(() => setBig(true));
+    else setBig(true);
+  }
+  /* The panel's tab, and the steps it stands for. The van shows everything up
+   * to the furthest of the two, and the camera turns to the tab's side. */
+  const [tab, setTab] = useState(step);
+  useEffect(() => setTab(step), [step]);
+  const shownStep = big ? Math.max(step, tab) : step;
+  const codes = stageCodes(layout, shownStep).filter((c) => !hidden.includes(phaseOf(c)));
+
+  /* Every choice on every modular step, for the full-screen panel (owner,
+   * 2026-12-16: testers wanted to change the build without leaving it). */
+  type Group = { label: string; pieces: Piece[]; selected: string[]; multi?: boolean; onPick: (code: string) => void };
+  const groups: Record<number, Group[]> = {
+    [BED_STEP]: [
+      { label: "Bed", pieces: slot("BD").pieces, selected: [layout.picks.BD ?? ""], onPick: (c) => { choose("BD")(c); passed("bed", 0); } },
+      ...(piecesFor("BC", layout).length
+        ? [{ label: "Bed Cap", pieces: piecesFor("BC", layout), selected: [layout.picks.BC ?? ""], onPick: (c: string) => { choose("BC")(c); passed("bed", 1); } }]
+        : []),
+    ],
+    [DRIVER_STEP]: [
+      { label: "Shower", pieces: slot("SH").pieces, selected: [layout.picks.SH ?? ""], onPick: (c) => { choose("SH")(c); passed("driver", 0); } },
+      { label: "Living Room", pieces: living, selected: [layout.picks.LR ?? ""], onPick: (c) => { choose("LR")(c); passed("driver", 1); } },
+    ],
+    [PASSENGER_STEP]: [
+      { label: "Kitchenette Insert", pieces: piecesFor("PI", layout), selected: [layout.picks.PI ?? ""], onPick: (c) => { choose("PI")(c); passed("passenger", 0); } },
+      { label: "Kitchen Uppers", pieces: piecesFor("PU", layout), selected: [layout.picks.PU ?? ""], onPick: (c) => { choose("PU")(c); passed("passenger", 1); } },
+    ],
+    [EXTRAS_STEP]: [
+      { label: "Extras", pieces: extrasFor(layout), selected: layout.extras, multi: true, onPick: (c) => { onChange((l) => toggleExtra(l, c)); passed("extras", 0); } },
+    ],
+  };
 
   return (
     <section>
@@ -1699,7 +1900,18 @@ function StepModular({
             })}
           </div>
           {/* A new bed is a new model: remount so nothing carries over from the last one. */}
-          <LineupStage key={layout.picks.BD} vanId={vanId} bed={layout.picks.BD} codes={codes} orbit={STAGE_ORBIT[step]} />
+          <div ref={frame} className={big ? "fixed inset-0 z-[100] bg-offwhite" : undefined}>
+            <LineupStage
+              key={layout.picks.BD}
+              vanId={vanId}
+              bed={layout.picks.BD}
+              codes={codes}
+              orbit={STAGE_ORBIT[big ? tab : step]}
+              big={big}
+              onToggleBig={toggleBig}
+            />
+            {big && <BuildPanel tab={tab} onTab={setTab} groups={groups} onDone={toggleBig} />}
+          </div>
           {!hasOwnLineup(vanId) && (
             <p className="mt-2 text-xs text-steel">
               The 3D view shows a Sprinter 170 until this van is drawn. Your pieces and price are for the van you chose.
