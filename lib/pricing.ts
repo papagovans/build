@@ -324,7 +324,10 @@ export function encodeBuild(state: BuildState): string {
    * have four fields, and a missing fifth decodes as the shortest van, which
    * is what those builds were priced at. No old link changes price. */
   return [
-    state.floorPlanId,
+    /* A van built piece by piece has no floor plan of its own: it only borrows
+     * the first one for the conversion price (owner, 2026-12-17), so its link
+     * leaves the plan out and decodeBuild borrows it back. */
+    state.layout ? "" : state.floorPlanId,
     state.packageId ?? "",
     state.selected.join("."),
     colors,
@@ -337,7 +340,10 @@ export function encodeBuild(state: BuildState): string {
 
 export function decodeBuild(catalog: Catalog, raw: string | null): BuildState {
   if (!raw) return emptyBuild(catalog);
-  const [floorPlanId, packageId, selectedRaw, colorsRaw, vanLengthRaw, layoutRaw] = raw.split("~");
+  const [planRaw, packageId, selectedRaw, colorsRaw, vanLengthRaw, layoutRaw] = raw.split("~");
+  const floorPlanId =
+    planRaw ||
+    (layoutRaw && vanLengthRaw ? catalog.floorPlans.find((p) => planFitsLength(catalog, p.id, vanLengthRaw))?.id : undefined);
   if (!floorPlanId || !getFloorPlan(catalog, floorPlanId)) return emptyBuild(catalog);
 
   const selected = (selectedRaw ?? "")
