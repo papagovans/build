@@ -1211,7 +1211,16 @@ type LineupViewerElement = HTMLElement & {
   appendAnimation(name: string, options?: { repetitions?: number; timeScale?: number }): void;
   detachAnimation(name: string, options?: { fade?: boolean }): void;
   updateHotspot(config: { name: string; position: string; normal?: string }): void;
+  getCameraOrbit(): { theta: number; phi: number; radius: number };
+  getCameraTarget(): { x: number; y: number; z: number };
+  cameraOrbit: string;
+  cameraTarget: string;
+  jumpCameraToGoal(): void;
 };
+
+/* Clicking a dot first glides the camera in on that part, then works it
+ * (owner, 2026-12-17). The view keeps its angle and only closes in. */
+const FOCUS = { radius: 3.4, ms: 1100 };
 
 /* Parts that move at a click (owner, 2026-12-15): fold-out table, the board
  * under the counter, the electrical cabinet door, the Andes' lids, the
@@ -1271,6 +1280,40 @@ function LineupStage({
   const [acted, setActed] = useState<string[]>([]);
   const actions = loaded && bed ? (MODEL_ACTIONS[bed] ?? []).filter((a) => !a.piece || codes.includes(a.piece)) : [];
   const [shade, setShade] = useState(false);
+  const flight = useRef(0);
+  /* A new step (or panel tab) turns the camera to its side: let go of any
+   * part the view had closed in on. */
+  useEffect(() => {
+    flight.current++;
+    if (viewer.current && loaded) viewer.current.cameraTarget = "auto auto auto";
+  }, [orbit, loaded]);
+
+  /** Eases the camera in on a point, then runs `then` once it is there. */
+  function focusOn(pos: number[], then: () => void) {
+    const el = viewer.current;
+    if (!el) return then();
+    const id = ++flight.current;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t0 = el.getCameraTarget();
+    const o0 = el.getCameraOrbit();
+    const from = [t0.x, t0.y, t0.z, o0.radius];
+    const to = [pos[0], pos[1], pos[2], Math.min(o0.radius, FOCUS.radius)];
+    const near = from.every((v, k) => Math.abs(v - to[k]) < 0.05);
+    const ms = reduce || near ? 0 : FOCUS.ms;
+    const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+    const start = performance.now();
+    const frame = (now: number) => {
+      if (id !== flight.current) return; // a newer click or step took over
+      const t = ms ? Math.min(1, (now - start) / ms) : 1;
+      const [x, y, z, r] = from.map((v, k) => v + (to[k] - v) * ease(t));
+      el.cameraTarget = `${x}m ${y}m ${z}m`;
+      el.cameraOrbit = `${o0.theta}rad ${o0.phi}rad ${r}m`;
+      if (t < 1) return void requestAnimationFrame(frame);
+      el.jumpCameraToGoal();
+      then();
+    };
+    requestAnimationFrame(frame);
+  }
   /* No grey flash on load (owner, 2026-12-14): the effects load alongside the
    * model and the view stays hidden until they are in, then fades up. Devices
    * that skip the effects (and a failed load) show the plain view at once. */
@@ -1331,6 +1374,10 @@ function LineupStage({
   function toggleTray(n: number, z: number) {
     const el = viewer.current;
     if (!el) return;
+    const [x, y] = [TRAY_DOT.x - TRAY_DOT.slide / 2, TRAY_DOT.y];
+    focusOn([x, y, z], () => slideTray(el, n, z));
+  }
+  function slideTray(el: LineupViewerElement, n: number, z: number) {
     const opening = !open.includes(n);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.detachAnimation(`SS01-${n}-${opening ? "close" : "open"}`, { fade: false });
@@ -1352,6 +1399,9 @@ function LineupStage({
   function toggleAction(a: ModelAction) {
     const el = viewer.current;
     if (!el) return;
+    focusOn(along(a.path, 0.5), () => runAction(el, a));
+  }
+  function runAction(el: LineupViewerElement, a: ModelAction) {
     const opening = !acted.includes(a.id);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.detachAnimation(`${a.id}-${opening ? "close" : "open"}`, { fade: false });
