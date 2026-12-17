@@ -115,6 +115,7 @@ const CUSTOMER_KEY = "pv_customer";
 const HINT_KEY = "pv_hint_van";
 /* How far each step's hint sequence has got, e.g. {"bed":1} once a bed is clicked. */
 const STEP_HINTS_KEY = "pv_hints";
+const WELCOME_KEY = "pv_welcome";
 const marker = Permanent_Marker({ weight: "400", subsets: ["latin"] });
 const BUILD_KEY = "pv_build";
 
@@ -397,6 +398,7 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
     <CatalogContext.Provider value={catalog}>
     <div className="flex flex-col min-h-screen pb-28">
       <Header />
+      <WelcomeDialog />
       {/* The introduction belongs to the first screen. Repeated on every step
           it pushed the 3D views below the fold on a laptop. */}
       {step === LENGTH_STEP && <Hero />}
@@ -1626,6 +1628,137 @@ function LineupStage({
           <ViewerLegend className="rounded-full bg-white/90 px-5 py-2 shadow ring-1 ring-line" />
         </div>
       )}
+    </div>
+  );
+}
+
+/* A first visit opens on a short welcome (owner, 2026-12-17): what the
+ * designer is, what a buyer can do in it, what they leave with, and how to
+ * drive the 3D view. Once closed, by any route, it stays closed on this
+ * browser. A native <dialog> gives the focus trap, Esc and backdrop. */
+function WelcomeDialog() {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(WELCOME_KEY)) return;
+    } catch {
+      return; // storage blocked: skip it rather than show it on every visit
+    }
+    ref.current?.showModal();
+  }, []);
+  const seen = () => {
+    try {
+      localStorage.setItem(WELCOME_KEY, "1");
+    } catch {
+      // Non-fatal.
+    }
+  };
+  const tick = (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mt-0.5 shrink-0 text-navy">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+  const list = (items: string[]) => (
+    <ul className="mt-2 space-y-1.5 text-sm text-steel">
+      {items.map((t) => (
+        <li key={t} className="flex gap-2">
+          {tick}
+          {t}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="welcome-title"
+      onClose={seen}
+      onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
+      className="m-auto w-[min(40rem,calc(100%-2rem))] max-h-[calc(100svh-2rem)] overflow-y-auto rounded-2xl bg-paper p-0 text-navy shadow-2xl backdrop:bg-navy/60 backdrop:backdrop-blur-sm"
+    >
+      <div className="relative p-6 sm:p-8">
+        <button
+          type="button"
+          onClick={() => ref.current?.close()}
+          aria-label="Close"
+          className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full text-steel hover:bg-offwhite hover:text-navy focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <p className="text-xs font-semibold uppercase tracking-widest text-steel">Welcome</p>
+        <h2 id="welcome-title" className="brand-heading mt-1 text-2xl sm:text-3xl">
+          Design Your Camper Van
+        </h2>
+        <p className="mt-3 text-steel">
+          Build your Papago Sprinter piece by piece, watch it come together in 3D, and leave with a priced Build
+          Sheet for the van you actually want.
+        </p>
+        <div className="mt-6 grid gap-6 sm:grid-cols-2">
+          <section>
+            <h3 className="font-semibold">What you can do</h3>
+            {list([
+              "Pick your bed, shower or closet, living room and kitchen",
+              "Add extras and upgrades, priced as you go",
+              "Click or tap a yellow dot to open a cabinet, fold the table or lower the bed",
+              "Go full screen and keep building on the big view",
+            ])}
+          </section>
+          <section>
+            <h3 className="font-semibold">What you get</h3>
+            {list([
+              "A van laid out around how you travel",
+              "Your dream van in 3D before a single cut is made",
+              "A full Build Sheet with every option priced",
+            ])}
+          </section>
+        </div>
+        <section className="mt-6 flex items-center gap-4 rounded-xl bg-offwhite px-4 py-3">
+          <div className="flex-1">
+            <h3 className="text-center text-sm font-semibold">Getting around the 3D view</h3>
+            <ViewerLegend className="mt-2" />
+          </div>
+          <MouseDemo />
+        </section>
+        <button
+          type="button"
+          onClick={() => ref.current?.close()}
+          className="mt-6 w-full rounded-full bg-gold px-6 py-3 font-semibold text-navy hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
+        >
+          Start Designing &rarr;
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+/* A mouse that shows its three moves in turn (owner, 2026-12-17): the left
+ * button lights and the mouse sways (turn), the wheel lights and rolls (zoom),
+ * the right button lights and the mouse slides (move). Timing lives in
+ * globals.css (.mouse-demo). Hidden on touch screens, which have no mouse. */
+function MouseDemo() {
+  const tips = ["Left-click + drag: turn", "Scroll: zoom", "Right-click + drag: move"];
+  return (
+    <div className="mouse-demo hidden w-32 shrink-0 flex-col items-center [@media(pointer:fine)]:flex" aria-hidden="true">
+      <svg viewBox="0 0 80 120" className="h-32 w-auto overflow-visible">
+        <g className="mouse-body">
+          <rect x="4" y="4" width="72" height="112" rx="36" fill="white" stroke="currentColor" strokeWidth="3" className="text-navy" />
+          <path className="mouse-l" d="M40 5.5C20 5.5 5.5 20 5.5 40V52H40Z" fill="#F4D969" />
+          <path className="mouse-r" d="M40 5.5C60 5.5 74.5 20 74.5 40V52H40Z" fill="#F4D969" />
+          <path d="M40 4V52M4 52H76" stroke="currentColor" strokeWidth="3" className="text-navy" />
+          <rect x="34" y="16" width="12" height="24" rx="6" fill="white" stroke="currentColor" strokeWidth="3" className="text-navy" />
+          <rect className="mouse-w" x="35.5" y="17.5" width="9" height="21" rx="4.5" fill="#F4D969" />
+          <rect className="mouse-w-tick" x="38.5" y="20" width="3" height="6" rx="1.5" fill="#303C47" />
+        </g>
+      </svg>
+      <div className="relative mt-2 h-8 w-full text-center text-xs font-medium leading-tight text-navy">
+        {tips.map((t, i) => (
+          <span key={t} className={`mouse-tip mouse-tip-${i} absolute inset-0`}>
+            {t}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
