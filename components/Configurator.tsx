@@ -1216,11 +1216,23 @@ type LineupViewerElement = HTMLElement & {
   cameraOrbit: string;
   cameraTarget: string;
   jumpCameraToGoal(): void;
+  getBoundingBoxCenter(): { x: number; y: number; z: number };
+  queryHotspot(name: string): { position: { x: number; y: number; z: number } } | null;
+  positionAndNormalFromPoint(x: number, y: number): { position: { x: number; y: number; z: number } } | null;
 };
 
-/* Clicking a dot first glides the camera in on that part, then works it
- * (owner, 2026-12-17). The view keeps its angle and only closes in. */
-const FOCUS = { radius: 3.4, ms: 1100 };
+/* Clicking a dot (owner, 2026-12-17): the camera backs out to the whole van,
+ * turns to the side that part is seen from, slides over to it, closes in,
+ * and only then works it. Angles are model-viewer's theta and phi in degrees:
+ * theta 0 looks from the open passenger side, -90 from the back doors. */
+const FOCUS = { radius: 3.4, out: 650, turn: 800, slide: 550, in: 750 };
+function viewFor(id: string): [number, number, number] {
+  if (id.startsWith("tray-")) return [-90, 62, 4]; // the garage, from the back
+  if (id.endsWith("-door")) return [0, 78, FOCUS.radius]; // driver-side upper cabinet
+  if (id.endsWith("-board")) return [15, 50, FOCUS.radius]; // under the counter
+  if (id.startsWith("FT01")) return [25, 58, FOCUS.radius]; // the fold-out table
+  return [-30, 55, 5]; // the bed's own parts (lids, lift bed, Basecamp table) want the whole bed in frame
+}
 
 /* Parts that move at a click (owner, 2026-12-15): fold-out table, the board
  * under the counter, the electrical cabinet door, the Andes' lids, the
@@ -1281,38 +1293,100 @@ function LineupStage({
   const actions = loaded && bed ? (MODEL_ACTIONS[bed] ?? []).filter((a) => !a.piece || codes.includes(a.piece)) : [];
   const [shade, setShade] = useState(false);
   const flight = useRef(0);
+  /* What the camera is closed in on (null at the whole-van view), and how far
+   * out that view sits, so backing out returns to it. */
+  const zoomed = useRef<string | null>(null);
+  const home = useRef(0);
   /* A new step (or panel tab) turns the camera to its side: let go of any
    * part the view had closed in on. */
   useEffect(() => {
     flight.current++;
+    zoomed.current = null;
     if (viewer.current && loaded) viewer.current.cameraTarget = "auto auto auto";
   }, [orbit, loaded]);
 
-  /** Eases the camera in on a point, then runs `then` once it is there. */
-  function focusOn(pos: number[], then: () => void) {
+  /* A dot with something solid between it and the camera (a wall, the
+   * Pop-Top) is hidden: model-viewer only hides a dot facing away. A ray
+   * through the dot's spot on screen that stops well short of it is blocked. */
+  useEffect(() => {
+    const el = viewer.current;
+    if (!el || !loaded) return;
+    let queued = 0;
+    const check = () => {
+      queued = 0;
+      const t = el.getCameraTarget();
+      const { theta, phi, radius } = el.getCameraOrbit();
+      const cam = [t.x + radius * Math.sin(phi) * Math.sin(theta), t.y + radius * Math.cos(phi), t.z + radius * Math.sin(phi) * Math.cos(theta)];
+      const far = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - cam[0], p.y - cam[1], p.z - cam[2]);
+      el.querySelectorAll<HTMLElement>('[slot^="hotspot-"]').forEach((b) => {
+        const dot = el.queryHotspot(b.slot)?.position;
+        const r = b.getBoundingClientRect();
+        if (!dot || !r.width) return;
+        const hit = el.positionAndNormalFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        b.style.visibility = hit && far(hit.position) < far(dot) - 0.12 ? "hidden" : "";
+      });
+    };
+    const later = () => {
+      if (!queued) queued = window.setTimeout(check, 120);
+    };
+    el.addEventListener("camera-change", later);
+    const tick = window.setInterval(check, 600); // parts move without the camera moving
+    later();
+    return () => {
+      el.removeEventListener("camera-change", later);
+      window.clearInterval(tick);
+      window.clearTimeout(queued);
+    };
+  }, [loaded, key]);
+
+  /**
+   * Backs out to the whole van (if closed in), turns to the side `id` is
+   * seen from, slides over to `pos`, closes in, then runs `then`. Clicking the
+   * part already in close-up just runs `then`.
+   */
+  async function focusOn(id: string, pos: number[], then: () => void) {
     const el = viewer.current;
     if (!el) return then();
-    const id = ++flight.current;
+    if (zoomed.current === id) return then();
+    const run = ++flight.current;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const t0 = el.getCameraTarget();
-    const o0 = el.getCameraOrbit();
-    const from = [t0.x, t0.y, t0.z, o0.radius];
-    const to = [pos[0], pos[1], pos[2], Math.min(o0.radius, FOCUS.radius)];
-    const near = from.every((v, k) => Math.abs(v - to[k]) < 0.05);
-    const ms = reduce || near ? 0 : FOCUS.ms;
     const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-    const start = performance.now();
-    const frame = (now: number) => {
-      if (id !== flight.current) return; // a newer click or step took over
-      const t = ms ? Math.min(1, (now - start) / ms) : 1;
-      const [x, y, z, r] = from.map((v, k) => v + (to[k] - v) * ease(t));
-      el.cameraTarget = `${x}m ${y}m ${z}m`;
-      el.cameraOrbit = `${o0.theta}rad ${o0.phi}rad ${r}m`;
-      if (t < 1) return void requestAnimationFrame(frame);
-      el.jumpCameraToGoal();
-      then();
-    };
-    requestAnimationFrame(frame);
+    const turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d)); // the short way round
+    /** One leg: target x y z, theta, phi, radius. False if a newer click took over. */
+    const leg = (to: number[], ms: number) =>
+      new Promise<boolean>((done) => {
+        const t0 = el.getCameraTarget();
+        const o0 = el.getCameraOrbit();
+        const from = [t0.x, t0.y, t0.z, o0.theta, o0.phi, o0.radius];
+        to = [...to.slice(0, 3), from[3] + turn(to[3] - from[3]), to[4], to[5]];
+        if (reduce || from.every((v, k) => Math.abs(v - to[k]) < 0.02)) ms = 0;
+        const start = performance.now();
+        const frame = (now: number) => {
+          if (run !== flight.current) return done(false);
+          const t = ms ? Math.min(1, (now - start) / ms) : 1;
+          const [x, y, z, th, ph, r] = from.map((v, k) => v + (to[k] - v) * ease(t));
+          el.cameraTarget = `${x}m ${y}m ${z}m`;
+          el.cameraOrbit = `${th}rad ${ph}rad ${r}m`;
+          if (t < 1) return void requestAnimationFrame(frame);
+          el.jumpCameraToGoal();
+          done(true);
+        };
+        requestAnimationFrame(frame);
+      });
+    const o = el.getCameraOrbit();
+    if (!zoomed.current) home.current = o.radius;
+    zoomed.current = null;
+    const c = el.getBoundingBoxCenter();
+    const mid = [c.x, c.y, c.z];
+    const [tDeg, pDeg, near] = viewFor(id);
+    const [th, ph] = [tDeg, pDeg].map((d) => (d * Math.PI) / 180);
+    const R = home.current;
+    if (!(await leg([...mid, o.theta, o.phi, R], FOCUS.out))) return; // back out
+    if (!(await leg([...mid, th, ph, R], FOCUS.turn))) return; // turn to its side
+    if (!(await leg([...pos, th, ph, R], FOCUS.slide))) return; // over to it
+    if (!(await leg([...pos, th, ph, Math.min(R, near)], FOCUS.in))) return; // close in
+    zoomed.current = id;
+    then();
   }
   /* No grey flash on load (owner, 2026-12-14): the effects load alongside the
    * model and the view stays hidden until they are in, then fades up. Devices
@@ -1375,7 +1449,7 @@ function LineupStage({
     const el = viewer.current;
     if (!el) return;
     const [x, y] = [TRAY_DOT.x - TRAY_DOT.slide / 2, TRAY_DOT.y];
-    focusOn([x, y, z], () => slideTray(el, n, z));
+    focusOn(`tray-${n}`, [x, y, z], () => slideTray(el, n, z));
   }
   function slideTray(el: LineupViewerElement, n: number, z: number) {
     const opening = !open.includes(n);
@@ -1399,7 +1473,7 @@ function LineupStage({
   function toggleAction(a: ModelAction) {
     const el = viewer.current;
     if (!el) return;
-    focusOn(along(a.path, 0.5), () => runAction(el, a));
+    focusOn(a.id, along(a.path, 0.5), () => runAction(el, a));
   }
   function runAction(el: LineupViewerElement, a: ModelAction) {
     const opening = !acted.includes(a.id);
