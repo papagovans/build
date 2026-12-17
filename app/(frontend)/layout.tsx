@@ -35,7 +35,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 }`;
 
 const IMPORT_MAP = JSON.stringify({
-  imports: { three: "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.min.js" },
+  /* Served from this site, not a CDN (owner, 2026-12-17), so a network that
+   * blocks or stalls cdn.jsdelivr.net still gets the 3D view. */
+  imports: { three: "/vendor/three@0.172.0/three.module.min.js" },
 });
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

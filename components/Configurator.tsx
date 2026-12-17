@@ -184,10 +184,11 @@ type ModelViewerElement = HTMLElement & {
 };
 
 
-/* Google's viewer ships as a web component. Loaded from the CDN rather than
- * npm so three.js stays out of the wizard bundle for the steps without it. */
-const MODEL_VIEWER_SRC =
-  "https://cdn.jsdelivr.net/npm/@google/model-viewer@4.1.0/dist/model-viewer-module.min.js";
+/* Google's viewer ships as a web component. Loaded as its own file rather
+ * than bundled, so three.js stays out of the wizard bundle for the steps
+ * without it. Served from public/vendor, copied unchanged from npm (owner,
+ * 2026-12-17): a buyer whose network blocks the CDN saw an empty 3D box. */
+const MODEL_VIEWER_SRC = "/vendor/model-viewer@4.1.0/model-viewer-module.min.js";
 /* Soft shadow in corners and under cabinets (ambient occlusion), worked out
  * live so it is right for whatever the buyer picks (owner, 2026-12-14). It
  * loads after the van shows, and stays off on low-powered devices. Both
@@ -195,8 +196,7 @@ const MODEL_VIEWER_SRC =
  * ponytail: pinned to viewer 4.1.0 and three 0.172, the newest the add-on
  * (1.5.0) runs on; it imports LuminanceFormat, which three 0.176 removed.
  * Move all three together when the add-on catches up. */
-const EFFECTS_SRC =
-  "https://cdn.jsdelivr.net/npm/@google/model-viewer-effects@1.5.0/dist/model-viewer-effects.min.js";
+const EFFECTS_SRC = "/vendor/model-viewer-effects@1.5.0/model-viewer-effects.min.js";
 const canShade = () => {
   const n = navigator as Navigator & { deviceMemory?: number };
   return (n.hardwareConcurrency ?? 8) > 4 && (n.deviceMemory ?? 8) >= 4;
@@ -1393,7 +1393,15 @@ function LineupStage({
    * that skip the effects (and a failed load) show the plain view at once. */
   const [fx, setFx] = useState<"wait" | "on" | "off">("wait");
   useEffect(() => setFx(canShade() ? "on" : "off"), []);
-  const showView = fx === "off" || shade;
+  /* Never wait on the effects for long: a slow connection that neither loads
+   * nor fails them would keep the van hidden. After 4 s the plain view shows,
+   * and the effects still fade in if they arrive. */
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setLate(true), 4000);
+    return () => window.clearTimeout(t);
+  }, []);
+  const showView = fx === "off" || shade || late;
   useEffect(() => {
     const el = viewer.current;
     if (!el) return;
