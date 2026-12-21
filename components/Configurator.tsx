@@ -12,11 +12,11 @@ import {
   type Slot,
   extrasFor,
   fullCode,
+  getPiece,
   isModular,
   layoutCode,
   layoutLines,
   lineupModelFor,
-  hasOwnLineup,
   livingRoomsFor,
   parseLayout,
   pick,
@@ -366,11 +366,11 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  /* Back and Next. On the modular steps they sit side by side beside the
-   * title (owner, 2026-10-27): under a tall viewer they fell below the fold. */
-  const onModularStep = modular && MODULAR_STEPS.includes(step);
+  /* The designer (owner, 2026-12-21): a modular van's bed through equipment
+   * steps are one screen, the 3D view and a sidebar, with its own Continue. */
+  const designing = modular && DESIGN_STEPS.includes(step);
   const stepNav = (
-    <div className={`flex items-center ${onModularStep ? "gap-2" : "justify-between"}`}>
+    <div className="flex items-center justify-between">
       <button
         onClick={() => goTo(stepFrom(step, -1))}
         className="px-6 py-3 text-sm font-medium text-steel hover:text-navy transition-colors"
@@ -396,9 +396,27 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
 
   return (
     <CatalogContext.Provider value={catalog}>
-    <div className="flex flex-col min-h-screen pb-28">
+    <div className={`flex flex-col ${designing ? "h-svh" : "min-h-screen pb-28"}`}>
       <Header />
       <WelcomeDialog />
+      {designing && (
+        <StepDesigner
+          step={step}
+          goTo={goTo}
+          canReach={canReach}
+          canAdvance={canAdvance}
+          build={build}
+          setBuild={setBuild}
+          layout={layout}
+          onLayout={updateLayout}
+          possessive={possessive}
+          buildCode={fullCode(build.layout, catalog.pricing.vans[build.vanLengthId ?? ""]?.code)}
+          total={breakdown.total}
+          onSheet={() => goTo(SUMMARY_STEP)}
+          onStartOver={startOver}
+        />
+      )}
+      {!designing && (<>
       {/* The introduction belongs to the first screen. Repeated on every step
           it pushed the 3D views below the fold on a laptop. */}
       {step === LENGTH_STEP && <Hero />}
@@ -481,17 +499,6 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
           />
         )}
 
-        {modular && MODULAR_STEPS.includes(step) && (
-          <StepModular
-            step={step}
-            vanId={build.vanLengthId}
-            layout={layout}
-            possessive={possessive}
-            onChange={updateLayout}
-            nav={stepNav}
-          />
-        )}
-
         {step === PLAN_STEP && (
           <StepFloorPlan
             selectedId={build.floorPlanId}
@@ -525,7 +532,7 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
           />
         )}
 
-        {step > LENGTH_STEP && !onModularStep && <div className="mt-12">{stepNav}</div>}
+        {step > LENGTH_STEP && <div className="mt-12">{stepNav}</div>}
       </main>
 
       <SummaryBar
@@ -536,6 +543,7 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
         atSummary={step === SUMMARY_STEP}
         vanLengthId={build.vanLengthId}
       />
+      </>)}
     </div>
     </CatalogContext.Provider>
   );
@@ -1115,7 +1123,7 @@ function useStepHints() {
  * heading already says what to do, so screen readers skip it. Floating sits
  * above its parent's top edge; otherwise it takes its own room above the list.
  */
-function MarkerHint({ lines, floating = false, follow = false }: { lines: string[]; floating?: boolean; follow?: boolean }) {
+function MarkerHint({ lines, floating = false, follow = false, light = false }: { lines: string[]; floating?: boolean; follow?: boolean; light?: boolean }) {
   /* A follow-up hint appears after a click and may be below the fold: bring
    * it and the choices under it into view, gently. */
   const ref = useRef<HTMLDivElement>(null);
@@ -1131,7 +1139,7 @@ function MarkerHint({ lines, floating = false, follow = false }: { lines: string
       aria-hidden="true"
       className={`start-hint pointer-events-none flex flex-col items-end ${floating ? "absolute right-2 -top-36 z-10 sm:-top-40" : "mb-1"}`}
     >
-      <p className={`${marker.className} -rotate-3 text-right text-xl leading-tight text-navy sm:text-2xl`}>
+      <p className={`${marker.className} -rotate-3 text-right text-xl leading-tight sm:text-2xl ${light ? "text-white" : "text-navy"}`}>
         {lines.map((l, i) => (
           <span key={i} className="block">{l}</span>
         ))}
@@ -1873,402 +1881,6 @@ function stageCodes(layout: Layout, step: number) {
   return [...picked, ...(kitchen ? standardFor(layout).map((p) => p.code) : []), ...layout.extras];
 }
 
-const PANEL_TABS = [
-  { step: BED_STEP, label: "Bed" },
-  { step: DRIVER_STEP, label: "Driver" },
-  { step: PASSENGER_STEP, label: "Passenger" },
-  { step: EXTRAS_STEP, label: "Extras" },
-];
-
-/**
- * The build's choices floating over the full-screen 3D view (owner,
- * 2026-12-16). Drag it by its title bar anywhere on screen, close it with
- * the X, and bring it back with Edit build. Compact on purpose: a name, a
- * price and a dot; the full descriptions stay on the page.
- */
-function BuildPanel({
-  tab,
-  onTab,
-  groups,
-  onDone,
-}: {
-  tab: number;
-  onTab: (step: number) => void;
-  groups: Record<number, { label: string; pieces: Piece[]; selected: string[]; multi?: boolean; onPick: (code: string) => void }[]>;
-  onDone: () => void;
-}) {
-  const catalog = useCatalog();
-  const [open, setOpen] = useState(true);
-  const [at, setAt] = useState({ x: 0, y: 0 });
-  const box = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
-  // A new screen size (a phone turned, a window resized) puts it back home.
-  useEffect(() => {
-    const home = () => setAt({ x: 0, y: 0 });
-    window.addEventListener("resize", home);
-    return () => window.removeEventListener("resize", home);
-  }, []);
-
-  function startDrag(e: React.PointerEvent) {
-    if ((e.target as HTMLElement).closest("button")) return;
-    drag.current = { px: e.clientX, py: e.clientY, x: at.x, y: at.y };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  }
-  function moveDrag(e: React.PointerEvent) {
-    const d = drag.current;
-    const r = box.current?.getBoundingClientRect();
-    if (!d || !r) return;
-    // Keep at least the title bar on screen.
-    const x = d.x + e.clientX - d.px;
-    const y = d.y + e.clientY - d.py;
-    const left = r.left - at.x + x;
-    const top = r.top - at.y + y;
-    setAt({
-      x: x - Math.min(0, left + r.width - 80) - Math.max(0, left - window.innerWidth + 80),
-      y: y - Math.min(0, top) - Math.max(0, top - window.innerHeight + 48),
-    });
-  }
-
-  if (!open)
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setAt({ x: 0, y: 0 });
-          setOpen(true);
-        }}
-        className="absolute right-16 top-3 z-10 flex h-10 items-center gap-2 rounded-full bg-gold px-4 text-sm font-semibold text-navy shadow ring-1 ring-black/10 hover:bg-gold-deep"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
-          <path d="M4 6h16M4 12h16M4 18h10" />
-        </svg>
-        Edit build
-      </button>
-    );
-
-  return (
-    <div
-      ref={box}
-      role="dialog"
-      aria-label="Edit your build"
-      style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
-      className="absolute inset-x-3 bottom-3 z-10 flex max-h-[45%] flex-col sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-16 sm:w-80 sm:max-h-[calc(100%-5rem)] overflow-hidden rounded-xl bg-white/95 shadow-2xl ring-1 ring-black/10 backdrop-blur"
-    >
-      <div
-        onPointerDown={startDrag}
-        onPointerMove={moveDrag}
-        onPointerUp={() => (drag.current = null)}
-        className="flex cursor-grab touch-none select-none items-center gap-2 bg-navy px-3 py-2 text-white active:cursor-grabbing"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="opacity-60" aria-hidden="true">
-          <circle cx="8" cy="6" r="1.6" /><circle cx="16" cy="6" r="1.6" /><circle cx="8" cy="12" r="1.6" /><circle cx="16" cy="12" r="1.6" /><circle cx="8" cy="18" r="1.6" /><circle cx="16" cy="18" r="1.6" />
-        </svg>
-        <p className="flex-1 text-sm font-semibold">Edit your build</p>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          aria-label="Close the build panel"
-          title="Close"
-          className="grid h-7 w-7 place-items-center rounded-full hover:bg-white/15"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      </div>
-      <div role="tablist" aria-label="Build steps" className="grid grid-cols-4 gap-1 border-b border-line p-1.5">
-        {PANEL_TABS.map((t) => (
-          <button
-            key={t.step}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.step}
-            onClick={() => onTab(t.step)}
-            className={`rounded-md px-1 py-1.5 text-xs font-semibold transition-colors ${tab === t.step ? "bg-navy text-white" : "text-steel hover:bg-offwhite"}`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div className="flex-1 space-y-4 overflow-y-auto p-3">
-        {(groups[tab] ?? []).map((g) =>
-          g.pieces.length ? (
-            <div key={g.label}>
-              <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-steel">{g.label}</p>
-              <ul role={g.multi ? undefined : "radiogroup"} aria-label={g.label} className="space-y-1">
-                {g.pieces.map((p) => {
-                  const on = g.selected.includes(p.code);
-                  const price = piecePrice(catalog.pricing.layout, p.code);
-                  return (
-                    <li key={p.code}>
-                      <button
-                        type="button"
-                        role={g.multi ? "checkbox" : "radio"}
-                        aria-checked={on}
-                        onClick={() => g.onPick(p.code)}
-                        className={`flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left text-sm transition-colors ${on ? "border-gold bg-gold/15" : "border-line hover:border-steel/50"}`}
-                      >
-                        <span aria-hidden="true" className={`h-3 w-3 shrink-0 border ${g.multi ? "rounded" : "rounded-full"} ${on ? "border-gold bg-gold" : "border-steel/40"}`} />
-                        <span className="flex-1 font-medium text-navy leading-tight">{p.name}</span>
-                        <span className="text-xs text-steel">{price > 0 ? `+${formatPrice(price)}` : "+$0"}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : (
-            <p key={g.label} className="text-xs text-steel">Choose shower or no shower to see the living rooms that fit.</p>
-          ),
-        )}
-      </div>
-      <div className="border-t border-line p-2">
-        <button type="button" onClick={onDone} className="w-full rounded-full bg-gold py-2 text-sm font-semibold text-navy hover:bg-gold-deep">
-          Done, back to the page
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * The four modular steps (owner, 2026-10-26): bed, driver side, passenger
- * side, add-ons. One component for all four so the 3D view stays mounted
- * between them and the van keeps building rather than reloading each step.
- */
-function StepModular({
-  step,
-  vanId,
-  layout,
-  possessive,
-  onChange,
-  nav,
-}: {
-  step: number;
-  vanId: string | null;
-  layout: Layout;
-  possessive: string;
-  onChange: (change: (l: Layout) => Layout) => void;
-  nav: React.ReactNode;
-}) {
-  const catalog = useCatalog();
-  const choose = (id: Slot["id"]) => (code: string) => onChange((l) => pick(l, id, code));
-  const { hintAt, passed } = useStepHints();
-  const heading = {
-    [BED_STEP]: {
-      title: "Choose Your Bed",
-      blurb: "The bed sets the shape of the van, and what fits around it.",
-    },
-    [DRIVER_STEP]: {
-      title: "Choose Your Driver Side",
-      blurb: "Shower or no shower first. It decides which living rooms fit beside it.",
-    },
-    [PASSENGER_STEP]: {
-      title: "Choose Your Passenger Side",
-      blurb: "The kitchenette and its fold-out table come on every van. Pick what goes under the counter and above it.",
-    },
-    [EXTRAS_STEP]: {
-      title: "Add the Extras",
-      blurb: "Each one is a simple yes or no. Leave them all off if you like.",
-    },
-  }[step]!;
-  const living = livingRoomsFor(layout);
-  /* Phases switched off in the 3D view, so a buyer can look at one part of
-   * the van on its own (owner, 2026-10-26). View only: the build keeps them. */
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [detail, setDetail] = useState<Option | null>(null);
-  const details = (piece: Piece) => setDetail(pieceOption(piece, catalog));
-
-  /* Full screen (owner, 2026-12-14). The browser's own full screen where it
-   * has one; iPhone Safari has none for a page element, so there the frame
-   * just covers the page. Esc or the button brings it back either way. The
-   * frame holds the 3D view and the build panel together, so picking a new
-   * bed (which remounts the view) does not drop out of full screen. */
-  const frame = useRef<HTMLDivElement>(null);
-  const [big, setBig] = useState(false);
-  useEffect(() => {
-    const sync = () => setBig(document.fullscreenElement === frame.current);
-    document.addEventListener("fullscreenchange", sync);
-    return () => document.removeEventListener("fullscreenchange", sync);
-  }, []);
-  useEffect(() => {
-    if (!big) return;
-    // The sticky column around the frame is its own stacking context, so the
-    // header and price bar would sit on top; lift the column while it is open.
-    const column = frame.current?.parentElement;
-    if (column) column.style.zIndex = "100";
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
-    window.addEventListener("keydown", esc);
-    return () => {
-      window.removeEventListener("keydown", esc);
-      if (column) column.style.zIndex = "";
-    };
-  }, [big]);
-  function toggleBig() {
-    if (document.fullscreenElement) return void document.exitFullscreen();
-    if (big) return setBig(false);
-    if (frame.current?.requestFullscreen) frame.current.requestFullscreen().catch(() => setBig(true));
-    else setBig(true);
-  }
-  /* The panel's tab, and the steps it stands for. The van shows everything up
-   * to the furthest of the two, and the camera turns to the tab's side. */
-  const [tab, setTab] = useState(step);
-  useEffect(() => setTab(step), [step]);
-  const shownStep = big ? Math.max(step, tab) : step;
-  const codes = stageCodes(layout, shownStep).filter((c) => !hidden.includes(phaseOf(c)));
-
-  /* Every choice on every modular step, for the full-screen panel (owner,
-   * 2026-12-16: testers wanted to change the build without leaving it). */
-  type Group = { label: string; pieces: Piece[]; selected: string[]; multi?: boolean; onPick: (code: string) => void };
-  const groups: Record<number, Group[]> = {
-    [BED_STEP]: [
-      { label: "Bed", pieces: slot("BD").pieces, selected: [layout.picks.BD ?? ""], onPick: (c) => { choose("BD")(c); passed("bed", 0); } },
-      ...(piecesFor("BC", layout).length
-        ? [{ label: "Bed Cap", pieces: piecesFor("BC", layout), selected: [layout.picks.BC ?? ""], onPick: (c: string) => { choose("BC")(c); passed("bed", 1); } }]
-        : []),
-    ],
-    [DRIVER_STEP]: [
-      { label: "Shower", pieces: slot("SH").pieces, selected: [layout.picks.SH ?? ""], onPick: (c) => { choose("SH")(c); passed("driver", 0); } },
-      { label: "Living Room", pieces: living, selected: [layout.picks.LR ?? ""], onPick: (c) => { choose("LR")(c); passed("driver", 1); } },
-    ],
-    [PASSENGER_STEP]: [
-      { label: "Kitchenette Insert", pieces: piecesFor("PI", layout), selected: [layout.picks.PI ?? ""], onPick: (c) => { choose("PI")(c); passed("passenger", 0); } },
-      { label: "Kitchen Uppers", pieces: piecesFor("PU", layout), selected: [layout.picks.PU ?? ""], onPick: (c) => { choose("PU")(c); passed("passenger", 1); } },
-    ],
-    [EXTRAS_STEP]: [
-      { label: "Extras", pieces: extrasFor(layout), selected: layout.extras, multi: true, onPick: (c) => { onChange((l) => toggleExtra(l, c)); passed("extras", 0); } },
-    ],
-  };
-
-  return (
-    <section>
-      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <StepHeading eyebrow={possessive} title={heading.title} blurb={heading.blurb} className="" />
-        <div className="shrink-0 lg:pt-4">{nav}</div>
-      </div>
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start">
-        <div className="lg:sticky lg:top-44">
-          <div role="group" aria-label="Show in the 3D view" className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-steel mr-1">Show:</span>
-            {PHASES.map((phase) => {
-              const on = !hidden.includes(phase);
-              return (
-                <button
-                  key={phase}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setHidden((h) => (on ? [...h, phase] : h.filter((x) => x !== phase)))}
-                  className={`px-3 py-1 rounded-full border font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
-                    on ? "bg-navy border-navy text-white" : "border-steel/30 text-steel hover:border-steel"
-                  }`}
-                >
-                  {phase}
-                </button>
-              );
-            })}
-          </div>
-          {/* A new bed is a new model: remount so nothing carries over from the last one. */}
-          <div ref={frame} className={big ? "fixed inset-0 z-[100] bg-offwhite" : undefined}>
-            <LineupStage
-              key={layout.picks.BD}
-              vanId={vanId}
-              bed={layout.picks.BD}
-              codes={codes}
-              orbit={STAGE_ORBIT[big ? tab : step]}
-              big={big}
-              onToggleBig={toggleBig}
-            />
-            {big && <BuildPanel tab={tab} onTab={setTab} groups={groups} onDone={toggleBig} />}
-          </div>
-          {!hasOwnLineup(vanId) && (
-            <p className="mt-2 text-xs text-steel">
-              The 3D view shows a Sprinter 170 until this van is drawn. Your pieces and price are for the van you chose.
-            </p>
-          )}
-          <ViewerLegend />
-        </div>
-
-        <div className="space-y-8">
-          {step === BED_STEP && (
-            <>
-              <div>
-                {hintAt("bed", 0) && <MarkerHint lines={["Choose your", "bed configuration."]} />}
-                <Choices onDetails={details} label="Bed" pieces={slot("BD").pieces} selected={layout.picks.BD} onSelect={(c) => { choose("BD")(c); passed("bed", 0); }} />
-              </div>
-              {piecesFor("BC", layout).length > 0 && (
-                <div>
-                  {hintAt("bed", 1) && <MarkerHint follow lines={["Now choose", "your bed cap."]} />}
-                  <Choices onDetails={details} label="Bed Cap" pieces={piecesFor("BC", layout)} selected={layout.picks.BC} onSelect={(c) => { choose("BC")(c); passed("bed", 1); }} />
-                </div>
-              )}
-            </>
-          )}
-          {step === DRIVER_STEP && (
-            <>
-              <div>
-                {hintAt("driver", 0) && <MarkerHint lines={["Choose a shower", "or a large closet."]} />}
-                <Choices onDetails={details} label="Shower" pieces={slot("SH").pieces} selected={layout.picks.SH} onSelect={(c) => { choose("SH")(c); passed("driver", 0); }} />
-              </div>
-              {living.length ? (
-                <div>
-                  {hintAt("driver", 1) && <MarkerHint follow lines={["Choose your living", "room configuration."]} />}
-                  <Choices onDetails={details} label="Living Room" pieces={living} selected={layout.picks.LR} onSelect={(c) => { choose("LR")(c); passed("driver", 1); }} />
-                </div>
-              ) : (
-                <p className="text-sm text-steel">Choose shower or no shower to see the living rooms that fit.</p>
-              )}
-            </>
-          )}
-          {step === PASSENGER_STEP && (
-            <>
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-widest text-steel mb-2">Comes Standard</h3>
-                <ul aria-label="Comes standard" className="divide-y divide-line border-y border-line">
-                  {standardFor(layout).map((piece) => (
-                    <li key={piece.code} className="px-3 py-4 bg-white">
-                      <span className="flex items-baseline justify-between gap-3">
-                        <button type="button" onClick={() => details(piece)} className="brand-heading text-lg leading-tight text-left underline decoration-gold decoration-2 underline-offset-4 hover:text-steel">
-                          {piece.name}
-                        </button>
-                        <span className="font-mono text-[11px] text-steel">{piece.code}</span>
-                      </span>
-                      <span className="block mt-1 text-sm text-charcoal">{catalog.pricing.layoutInfo?.[piece.code]?.whatItIs ?? piece.note}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                {hintAt("passenger", 0) && <MarkerHint lines={["Choose your", "kitchenette insert."]} />}
-                <Choices onDetails={details} label="Kitchenette Insert" pieces={piecesFor("PI", layout)} selected={layout.picks.PI} onSelect={(c) => { choose("PI")(c); passed("passenger", 0); }} />
-              </div>
-              <div>
-                {hintAt("passenger", 1) && <MarkerHint follow lines={["Choose kitchen uppers,", "with or without microwave."]} />}
-                <Choices onDetails={details} label="Kitchen Uppers" pieces={piecesFor("PU", layout)} selected={layout.picks.PU} onSelect={(c) => { choose("PU")(c); passed("passenger", 1); }} />
-              </div>
-            </>
-          )}
-          {step === EXTRAS_STEP && (
-            <div>
-            {hintAt("extras", 0) && <MarkerHint lines={["Now you can add", "some goodies!"]} />}
-            <ul aria-label="Extras" className="divide-y divide-line border-y border-line">
-              {extrasFor(layout).map((piece) => {
-                const on = layout.extras.includes(piece.code);
-                return (
-                  <li key={piece.code}>
-                    <ChoiceRow piece={piece} on={on} role="checkbox" onDetails={details} onClick={() => { onChange((l) => toggleExtra(l, piece.code)); passed("extras", 0); }} />
-                  </li>
-                );
-              })}
-            </ul>
-            </div>
-          )}
-        </div>
-      </div>
-      {detail && <Lightbox option={detail} onClose={() => setDetail(null)} />}
-    </section>
-  );
-}
-
 /** A floor plan piece as the details drawer shows it, from the workbook's Beds, Living and Kitchen tabs. */
 function pieceOption(piece: Piece, catalog: Catalog): Option {
   const info = catalog.pricing.layoutInfo?.[piece.code];
@@ -2283,90 +1895,6 @@ function pieceOption(piece: Piece, catalog: Catalog): Option {
   };
 }
 
-/** A pick-one list under a small heading. */
-function Choices({
-  label,
-  pieces,
-  selected,
-  onSelect,
-  onDetails,
-}: {
-  label: string;
-  pieces: Piece[];
-  selected?: string;
-  onSelect: (code: string) => void;
-  onDetails: (piece: Piece) => void;
-}) {
-  return (
-    <div>
-      <h3 className="text-xs font-bold uppercase tracking-widest text-steel mb-2">{label}</h3>
-      <ul role="radiogroup" aria-label={label} className="divide-y divide-line border-y border-line">
-        {pieces.map((piece) => (
-          <li key={piece.code}>
-            <ChoiceRow piece={piece} on={piece.code === selected} role="radio" onDetails={onDetails} onClick={() => onSelect(piece.code)} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function ChoiceRow({
-  piece,
-  on,
-  role,
-  onClick,
-  onDetails,
-}: {
-  piece: Piece;
-  on: boolean;
-  role: "radio" | "checkbox";
-  onClick: () => void;
-  onDetails: (piece: Piece) => void;
-}) {
-  const catalog = useCatalog();
-  // Details sits beside the choice, not inside it: a button cannot hold a button.
-  return (
-    <div className="relative">
-    <button
-      type="button"
-      role={role}
-      aria-checked={on}
-      onClick={onClick}
-      className={`group w-full text-left flex gap-4 px-3 py-4 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
-        on ? "bg-white" : "hover:bg-white/60"
-      }`}
-    >
-      <span
-        aria-hidden="true"
-        className={`mt-1.5 h-3.5 w-3.5 shrink-0 border transition-colors ${role === "radio" ? "rounded-full" : "rounded"} ${
-          on ? "border-gold bg-gold" : "border-steel/40 group-hover:border-steel"
-        }`}
-      />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="brand-heading text-lg leading-tight">{piece.name}</span>
-          <span className="shrink-0 text-right">
-            <span className="block text-sm font-semibold text-navy">
-              {piecePrice(catalog.pricing.layout, piece.code) > 0 ? `+${formatPrice(piecePrice(catalog.pricing.layout, piece.code))}` : "+$0"}
-            </span>
-            <span className="block font-mono text-[11px] text-steel">{piece.code}</span>
-          </span>
-        </span>
-        <span className="block mt-1 pr-20 text-sm text-charcoal">{catalog.pricing.layoutInfo?.[piece.code]?.whatItIs ?? piece.note}</span>
-      </span>
-    </button>
-    <button
-      type="button"
-      onClick={() => onDetails(piece)}
-      aria-label={`Details: ${piece.name}`}
-      className="absolute right-3 bottom-4 text-sm font-semibold text-navy underline decoration-gold decoration-2 underline-offset-4 hover:text-steel focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
-    >
-      Details
-    </button>
-    </div>
-  );
-}
 
 function StepFloorPlan({
   selectedId,
@@ -3187,17 +2715,8 @@ const ELECTRICAL_PACKAGE: Option = {
   video: "https://youtu.be/9rOxgPO8khE",
 };
 
-function StepIncluded({
-  vanLengthId,
-  selected,
-  onToggle,
-}: {
-  vanLengthId: string | null;
-  selected: string[];
-  onToggle: (id: string) => void;
-}) {
-  const catalog = useCatalog();
-  const [expanded, setExpanded] = useState<Option | null>(null);
+/** Every included item for this van, as options, with Electrical as one package. */
+function equipmentItems(catalog: Catalog, vanLengthId: string | null): Option[] {
   const items: Option[] = baseItemsFor(catalog, vanLengthId).map((b) => ({
     id: b.code,
     categoryId: b.category,
@@ -3217,6 +2736,21 @@ function StepIncluded({
     items.splice(elec, 0, ELECTRICAL_PACKAGE);
     for (let i = items.length - 1; i > elec; i--) if (items[i].categoryId === "Electricity") items.splice(i, 1);
   }
+  return items;
+}
+
+function StepIncluded({
+  vanLengthId,
+  selected,
+  onToggle,
+}: {
+  vanLengthId: string | null;
+  selected: string[];
+  onToggle: (id: string) => void;
+}) {
+  const catalog = useCatalog();
+  const [expanded, setExpanded] = useState<Option | null>(null);
+  const items = equipmentItems(catalog, vanLengthId);
   const van = getVanLength(catalog, vanLengthId ?? "");
   const total = catalog.pricing.base[van?.size === "short" ? "short" : "long"];
   const upgrades = upgradesFor(catalog, vanLengthId);
@@ -3861,170 +3395,316 @@ function SummaryBar({
 }
 
 /* ------------------------------------------------------------------------ */
-/* Sample layout for review (owner, 2026-12-21): the 3D view across the whole
- * width, and every step as a section of one sidebar on the right, each
- * opening to its sub-sections, the running total and Continue at its foot.
- * Lives at /preview, unlinked and kept out of search, and sends nothing to
- * HubSpot. Bed through Extras and Equipment are live; Your Van and the Build
- * Sheet show what the real ones would hold. */
-type PreviewRow = { code: string; name: string; price: number };
-type PreviewSub = { label: string; rows: PreviewRow[]; selected: string[]; multi?: boolean; onPick?: (code: string) => void; note?: string };
-type PreviewSection = { key: string; label: string; summary: string; orbit?: number; subs: PreviewSub[] };
+/* The designer (owner, 2026-12-21, from the reviewed /preview sample): the 3D
+ * view across the page and every choice in one sidebar on the right. Each
+ * step is a numbered section that opens to its sub-sections; the section
+ * that is open is the wizard's step, so the camera, the URL and the gating
+ * work as they did. The total and Continue sit at the foot. Full screen takes
+ * the sidebar with it, so there is nothing separate to edit the build there. */
+type DesignRow = { code: string; name: string; price: number | "included"; thumb?: string; details?: () => void };
+type DesignSub = {
+  label: string;
+  rows: DesignRow[];
+  selected: string[];
+  multi?: boolean;
+  onPick?: (code: string) => void;
+  note?: string;
+  hint?: { seq: string; i: number; lines: string[] };
+};
+type DesignSection = { key: string; step?: number; label: string; summary: string; subs: DesignSub[] };
 
-export function LayoutPreview({ catalog }: { catalog: Catalog }) {
-  const [build, setBuild] = useState<BuildState>(() => decodeBuild(catalog, "~~~~sprinter-170~BD01"));
-  const layout = parseLayout(build.layout);
-  const setLayout = (change: (l: Layout) => Layout) =>
-    setBuild((b) => ({ ...b, layout: layoutCode(change(parseLayout(b.layout))) }));
-  const choose = (id: Slot["id"]) => (code: string) => setLayout((l) => pick(l, id, code));
+const DESIGN_STEPS = [BED_STEP, DRIVER_STEP, PASSENGER_STEP, EXTRAS_STEP, INCLUDED_STEP];
+
+function StepDesigner({
+  step,
+  goTo,
+  canReach,
+  canAdvance,
+  build,
+  setBuild,
+  layout,
+  onLayout,
+  possessive,
+  buildCode,
+  total,
+  onSheet,
+  onStartOver,
+}: {
+  step: number;
+  goTo: (step: number) => void;
+  canReach: (step: number) => boolean;
+  canAdvance: boolean;
+  build: BuildState;
+  setBuild: (change: (b: BuildState) => BuildState) => void;
+  layout: Layout;
+  onLayout: (change: (l: Layout) => Layout) => void;
+  possessive: string;
+  buildCode: string;
+  total: number;
+  onSheet: () => void;
+  onStartOver: () => void;
+}) {
+  const catalog = useCatalog();
+  const { hintAt, passed } = useStepHints();
+  const [detail, setDetail] = useState<Option | null>(null);
   const price = (code: string) => piecePrice(catalog.pricing.layout, code);
-  const rows = (pieces: Piece[]) => pieces.map((p) => ({ code: p.code, name: p.name, price: price(p.code) }));
-  const name = (code?: string) => (code ? (slot("BD").pieces.concat(...SLOTS.map((s) => s.pieces)).find((p) => p.code === code)?.name ?? code) : "Not chosen");
+  const pieceRows = (pieces: Piece[]): DesignRow[] =>
+    pieces.map((p) => ({ code: p.code, name: p.name, price: price(p.code), details: () => setDetail(pieceOption(p, catalog)) }));
+  const choose = (id: Slot["id"], seq: string, i: number) => (code: string) => {
+    onLayout((l) => pick(l, id, code));
+    passed(seq, i);
+  };
+  const named = (code?: string) => (code ? (getPiece(code)?.name ?? code) : "Not chosen");
 
+  const van = getVanLength(catalog, build.vanLengthId ?? "");
+  const awd = catalog.options.find((o) => DRIVETRAIN.has(o.id) && fitsVan(o, van));
+  const awdPrice = awd ? awd.price + (awd.requires ?? []).reduce((sum, id) => sum + (getOption(catalog, id)?.price ?? 0), 0) : 0;
+  const hasAwd = !!awd && build.selected.includes(awd.id);
+  const items = equipmentItems(catalog, build.vanLengthId);
   const upgrades = upgradesFor(catalog, build.vanLengthId);
-  const groups = [...new Set(upgrades.map((o) => o.group ?? "Other"))];
-  const awd = build.selected.includes("VO01");
-  const total = priceBuild(catalog, build).total;
+  const picked = upgrades.filter((o) => build.selected.includes(o.id)).length;
+  const toggle = (id: string) => setBuild((b) => toggleOption(catalog, b, id));
+  const living = livingRoomsFor(layout);
 
-  const sections: PreviewSection[] = [
+  const sections: DesignSection[] = [
     {
       key: "van",
       label: "Your Van",
-      summary: `Sprinter 170, ${awd ? "AWD" : "2WD"}`,
+      summary: `${van ? vanLabel(van) : "Sprinter"}, ${hasAwd ? "AWD" : "2WD"}`,
       subs: [
-        { label: "Van", rows: [{ code: "s170", name: 'Mercedes-Benz Sprinter 170", high roof', price: 0 }], selected: ["s170"] },
         {
-          label: "Drive",
-          rows: [
-            { code: "2WD", name: "2WD", price: 0 },
-            { code: "VO01", name: "AWD (4MATIC)", price: catalog.options.find((o) => o.id === "VO01")?.price ?? 0 },
-          ],
-          selected: [awd ? "VO01" : "2WD"],
-          onPick: (id) => setBuild((b) => ((id === "VO01") !== b.selected.includes("VO01") ? toggleOption(catalog, b, "VO01") : b)),
+          label: "Van",
+          rows: catalog.vanLengths.filter((v) => PHASE1_VANS.includes(v.id)).map((v) => ({ code: v.id, name: vanLabel(v), price: "included" as const })),
+          selected: [build.vanLengthId ?? ""],
+          note: VAN_NOTE,
         },
+        ...(awd
+          ? [{
+              label: "Drivetrain",
+              rows: [
+                { code: "2WD", name: "2WD", price: 0 },
+                { code: awd.id, name: "AWD, with the High Output engine", price: awdPrice },
+              ],
+              selected: [hasAwd ? awd.id : "2WD"],
+              onPick: (c: string) => (c === awd.id) !== hasAwd && toggle(awd.id),
+            }]
+          : []),
       ],
     },
     {
       key: "bed",
+      step: BED_STEP,
       label: "Bed",
-      orbit: BED_STEP,
-      summary: name(layout.picks.BD),
+      summary: named(layout.picks.BD),
       subs: [
-        { label: "Bed", rows: rows(slot("BD").pieces), selected: [layout.picks.BD ?? ""], onPick: choose("BD") },
-        ...(piecesFor("BC", layout).length ? [{ label: "Bed Cap", rows: rows(piecesFor("BC", layout)), selected: [layout.picks.BC ?? ""], onPick: choose("BC") }] : []),
+        { label: "Bed", rows: pieceRows(slot("BD").pieces), selected: [layout.picks.BD ?? ""], onPick: choose("BD", "bed", 0), hint: { seq: "bed", i: 0, lines: ["Choose your", "bed configuration."] } },
+        ...(piecesFor("BC", layout).length
+          ? [{ label: "Bed Cap", rows: pieceRows(piecesFor("BC", layout)), selected: [layout.picks.BC ?? ""], onPick: choose("BC", "bed", 1), hint: { seq: "bed", i: 1, lines: ["Now choose", "your bed cap."] } }]
+          : []),
       ],
     },
     {
       key: "driver",
+      step: DRIVER_STEP,
       label: "Driver Side",
-      orbit: DRIVER_STEP,
-      summary: layout.picks.LR ? name(layout.picks.LR) : name(layout.picks.SH),
+      summary: layout.picks.LR ? named(layout.picks.LR) : named(layout.picks.SH),
       subs: [
-        { label: "Shower or Closet", rows: rows(slot("SH").pieces), selected: [layout.picks.SH ?? ""], onPick: choose("SH") },
-        { label: "Living Room", rows: rows(livingRoomsFor(layout)), selected: [layout.picks.LR ?? ""], onPick: choose("LR"), note: "Choose a shower or closet first." },
+        { label: "Shower or Closet", rows: pieceRows(slot("SH").pieces), selected: [layout.picks.SH ?? ""], onPick: choose("SH", "driver", 0), hint: { seq: "driver", i: 0, lines: ["Choose a shower", "or a large closet."] } },
+        { label: "Living Room", rows: pieceRows(living), selected: [layout.picks.LR ?? ""], onPick: choose("LR", "driver", 1), note: "Choose a shower or closet first, to see the living rooms that fit.", hint: { seq: "driver", i: 1, lines: ["Choose your living", "room configuration."] } },
       ],
     },
     {
       key: "passenger",
+      step: PASSENGER_STEP,
       label: "Passenger Side",
-      orbit: PASSENGER_STEP,
-      summary: layout.picks.PI ? name(layout.picks.PI) : "Not chosen",
+      summary: layout.picks.PI ? named(layout.picks.PI) : "Not chosen",
       subs: [
-        { label: "Comes Standard", rows: rows(standardFor(layout)), selected: standardFor(layout).map((p) => p.code), multi: true },
-        { label: "Kitchenette Insert", rows: rows(piecesFor("PI", layout)), selected: [layout.picks.PI ?? ""], onPick: choose("PI") },
-        { label: "Kitchen Uppers", rows: rows(piecesFor("PU", layout)), selected: [layout.picks.PU ?? ""], onPick: choose("PU") },
+        { label: "Comes Standard", rows: pieceRows(standardFor(layout)).map((r) => ({ ...r, price: "included" as const })), selected: [] },
+        { label: "Kitchenette Insert", rows: pieceRows(piecesFor("PI", layout)), selected: [layout.picks.PI ?? ""], onPick: choose("PI", "passenger", 0), hint: { seq: "passenger", i: 0, lines: ["Choose your", "kitchenette insert."] } },
+        { label: "Kitchen Uppers", rows: pieceRows(piecesFor("PU", layout)), selected: [layout.picks.PU ?? ""], onPick: choose("PU", "passenger", 1), hint: { seq: "passenger", i: 1, lines: ["Choose kitchen uppers,", "with or without microwave."] } },
       ],
     },
     {
       key: "extras",
+      step: EXTRAS_STEP,
       label: "Extras",
-      orbit: EXTRAS_STEP,
       summary: layout.extras.length ? `${layout.extras.length} added` : "None yet",
-      subs: [{ label: "Extras", rows: rows(extrasFor(layout)), selected: layout.extras, multi: true, onPick: (c) => setLayout((l) => toggleExtra(l, c)) }],
+      subs: [{
+        label: "Extras",
+        rows: pieceRows(extrasFor(layout)),
+        selected: layout.extras,
+        multi: true,
+        onPick: (c) => { onLayout((l) => toggleExtra(l, c)); passed("extras", 0); },
+        hint: { seq: "extras", i: 0, lines: ["Now you can add", "some goodies!"] },
+      }],
     },
     {
       key: "equipment",
+      step: INCLUDED_STEP,
       label: "Equipment",
-      summary: `${build.selected.filter((id) => !DRIVETRAIN.has(id)).length} upgrades`,
-      subs: groups.map((g) => ({
-        label: g,
-        rows: upgrades.filter((o) => (o.group ?? "Other") === g).map((o) => ({ code: o.id, name: o.name, price: o.price })),
+      summary: picked ? `${picked} upgrade${picked > 1 ? "s" : ""}` : "Included items, plus upgrades",
+      subs: equipmentSections(catalog, build.vanLengthId).map((c, n) => ({
+        label: SECTION_LABEL[c] ?? c,
+        rows: [
+          ...items.filter((o) => o.categoryId === c).map((o) => ({ code: o.id, name: o.name, price: "included" as const, thumb: o.thumb, details: () => setDetail(o) })),
+          ...upgrades.filter((o) => sectionOf(o) === c).map((o) => ({ code: o.id, name: o.name, price: o.price, thumb: o.thumb, details: () => setDetail(o) })),
+        ],
         selected: build.selected,
         multi: true,
-        onPick: (id: string) => setBuild((b) => toggleOption(catalog, b, id)),
+        onPick: (id: string) => { toggle(id); passed("equipment", 0); },
+        hint: n === 0 ? { seq: "equipment", i: 0, lines: ["Choose any upgrades.", "Many items are included", "in your standard build."] } : undefined,
       })),
-    },
-    {
-      key: "sheet",
-      label: "Build Sheet",
-      summary: "Review and download",
-      subs: [
-        {
-          label: "Your Choices",
-          rows: SLOTS.map((s) => layout.picks[s.id]).filter((c): c is string => !!c).concat(layout.extras).map((c) => ({ code: c, name: name(c), price: price(c) })),
-          selected: [],
-          multi: true,
-          note: "The real one lists every line, priced, with Download Build Sheet.",
-        },
-      ],
     },
   ];
 
-  const [open, setOpen] = useState("bed");
-  const at = sections.findIndex((s) => s.key === open);
-  const orbitStep = sections.slice(0, at + 1).reverse().find((s) => s.orbit)?.orbit ?? BED_STEP;
-  const codes = stageCodes(layout, orbitStep);
+  /* The open section follows the step; Your Van has no step of its own. */
+  const keyOf = (s: number) => sections.find((x) => x.step === s)?.key ?? "bed";
+  const [open, setOpen] = useState(keyOf(step));
+  const [was, setWas] = useState(step);
+  if (was !== step) {
+    setWas(step);
+    setOpen(keyOf(step));
+  }
+  const at = Math.max(0, sections.findIndex((x) => x.key === open));
+  const next = sections[at + 1];
+  const last = at === sections.length - 1;
+  function onSection(x: DesignSection) {
+    if (x.key === open) return setOpen("");
+    if (x.step === undefined) return setOpen(x.key);
+    if (canReach(x.step)) goTo(x.step);
+  }
+  function onContinue() {
+    if (last) return onSheet();
+    if (next.step !== undefined) goTo(next.step);
+    else setOpen(next.key);
+  }
+  /* Continue waits on the open step's own choices, as Next always did. */
+  const blocked = open !== "van" && !canAdvance;
+
+  /* Phases switched off in the 3D view (owner, 2026-10-26). View only. */
+  const [hidden, setHidden] = useState<string[]>([]);
+  const shownStep = Math.min(step, EXTRAS_STEP);
+  const codes = stageCodes(layout, shownStep).filter((c) => !hidden.includes(phaseOf(c)));
+
   const frame = useRef<HTMLDivElement>(null);
-  const [fs, setFs] = useState(false);
+  const [big, setBig] = useState(false);
   useEffect(() => {
-    const sync = () => setFs(!!document.fullscreenElement);
+    const sync = () => setBig(document.fullscreenElement === frame.current);
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
-  const toggleBig = () => (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.());
+  useEffect(() => {
+    if (!big || document.fullscreenElement) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setBig(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [big]);
+  // iPhone Safari has no full screen for a page element: there the frame just covers the page.
+  function toggleBig() {
+    if (document.fullscreenElement) return void document.exitFullscreen();
+    if (big) return setBig(false);
+    if (frame.current?.requestFullscreen) frame.current.requestFullscreen().catch(() => setBig(true));
+    else setBig(true);
+  }
 
   return (
-    <CatalogContext.Provider value={catalog}>
-      <div className="flex h-svh flex-col">
-        <Header />
-        <div ref={frame} className="relative flex-1 overflow-hidden bg-offwhite">
-          {/* The van frames itself in the room left of the sidebar; the sidebar
-              floats over the same backdrop, so it still reads as one view. */}
-          <div className="absolute inset-x-0 top-0 bottom-[55%] sm:bottom-0 sm:right-[24.5rem]">
-            <LineupStage key={layout.picks.BD} vanId="sprinter-170" bed={layout.picks.BD} codes={codes} orbit={STAGE_ORBIT[orbitStep].replace(/\S+%$/, "100%")} fill big={fs} onToggleBig={toggleBig} />
-          </div>
-          <aside
-            aria-label="Your build"
-            className="absolute inset-x-2 bottom-2 z-10 flex max-h-[54%] flex-col overflow-hidden rounded-2xl bg-navy text-white shadow-2xl sm:inset-x-auto sm:bottom-3 sm:right-3 sm:top-16 sm:max-h-none sm:w-[23rem]"
-          >
-            <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
-              {sections.map((s, i) => (
-                <PreviewSectionView key={s.key} n={i + 1} section={s} open={open === s.key} onOpen={() => setOpen(open === s.key ? "" : s.key)} />
-              ))}
-            </div>
-            <div className="border-t border-white/10 p-4">
-              <p className="flex items-baseline gap-2">
-                <span className="brand-heading text-2xl" style={{ color: "white" }}>{formatPrice(total)}</span>
-                <span className="text-sm text-white/70">Est. build total</span>
-              </p>
+    <div ref={frame} className={`${big ? "fixed inset-0 z-[100]" : "relative flex-1 min-h-[34rem]"} overflow-hidden bg-offwhite`}>
+      {/* The van frames itself in the room left of the sidebar; on a phone, above it. */}
+      <div className="absolute inset-x-0 top-0 bottom-[55%] sm:bottom-0 sm:right-[24.5rem]">
+        <LineupStage
+          key={layout.picks.BD}
+          vanId={build.vanLengthId}
+          bed={layout.picks.BD}
+          codes={codes}
+          orbit={STAGE_ORBIT[shownStep].replace(/\S+%$/, "100%")}
+          fill
+          big={big}
+          onToggleBig={toggleBig}
+        />
+        <div role="group" aria-label="Show in the 3D view" className="absolute left-3 top-3 z-10 hidden flex-wrap items-center gap-1.5 text-xs sm:flex">
+          {PHASES.map((phase) => {
+            const on = !hidden.includes(phase);
+            return (
               <button
+                key={phase}
                 type="button"
-                onClick={() => setOpen(sections[Math.min(sections.length - 1, Math.max(0, at) + 1)].key)}
-                className="mt-3 w-full rounded-full bg-gold py-3 font-semibold text-navy hover:brightness-95"
+                aria-pressed={on}
+                onClick={() => setHidden((h) => (on ? [...h, phase] : h.filter((x) => x !== phase)))}
+                className={`rounded-full border px-2.5 py-1 font-semibold shadow-sm transition-colors ${on ? "border-navy bg-navy text-white" : "border-line bg-white/90 text-steel hover:border-steel"}`}
               >
-                {at === sections.length - 1 ? "Download Build Sheet" : `Continue to ${sections[Math.min(sections.length - 1, Math.max(0, at) + 1)].label}`} &rarr;
+                {phase}
               </button>
-              <p className="mt-2 text-[11px] leading-snug text-white/55">Prices and features shown are current and may change.</p>
-            </div>
-          </aside>
+            );
+          })}
         </div>
       </div>
-    </CatalogContext.Provider>
+
+      <aside
+        aria-label={possessive}
+        className="absolute inset-x-2 bottom-2 z-10 flex max-h-[54%] flex-col overflow-hidden rounded-2xl bg-navy text-white shadow-2xl sm:inset-x-auto sm:bottom-3 sm:right-3 sm:top-3 sm:max-h-none sm:w-[23rem]"
+      >
+        {/* On a phone the sheet is short: the build's name and code wait for a wider screen. */}
+        <div className="hidden border-b border-white/10 px-4 py-3 sm:block">
+          <p className="brand-heading text-lg leading-tight" style={{ color: "white" }}>{possessive}</p>
+          {buildCode && <p className="mt-0.5 break-all font-mono text-[11px] text-white/60" title="Build Code">{buildCode}</p>}
+        </div>
+        <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+          {sections.map((x, i) => (
+            <DesignSectionView
+              key={x.key}
+              n={i + 1}
+              section={x}
+              open={open === x.key}
+              locked={x.step !== undefined && !canReach(x.step)}
+              onOpen={() => onSection(x)}
+              hintAt={hintAt}
+            />
+          ))}
+        </div>
+        <div className="border-t border-white/10 p-3 sm:p-4">
+          <div className="flex items-center gap-3 sm:block">
+            <p className="sm:flex sm:items-baseline sm:gap-2">
+              <span className="brand-heading block text-xl sm:text-2xl" style={{ color: "white" }}>{formatPrice(total)}</span>
+              <span className="block text-[11px] text-white/70 sm:text-sm">Est. build total</span>
+            </p>
+            <button
+              type="button"
+              onClick={onContinue}
+              disabled={blocked}
+              className="flex-1 rounded-full bg-gold px-3 py-3 text-sm font-semibold text-navy hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 sm:mt-3 sm:w-full sm:text-base"
+            >
+              {last ? "Get Your Build Sheet" : `Continue to ${next.label}`} &rarr;
+            </button>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-white/55">
+            <span className="hidden sm:inline">Prices and features may change.</span>
+            <button type="button" onClick={onStartOver} className="underline decoration-white/30 underline-offset-2 hover:text-white">
+              Start over
+            </button>
+          </div>
+        </div>
+      </aside>
+      {detail && <Lightbox option={detail} onClose={() => setDetail(null)} />}
+    </div>
   );
 }
 
 /** One main section: a numbered bar with the current pick, opening to its sub-sections. */
-function PreviewSectionView({ n, section, open, onOpen }: { n: number; section: PreviewSection; open: boolean; onOpen: () => void }) {
+function DesignSectionView({
+  n,
+  section,
+  open,
+  locked,
+  onOpen,
+  hintAt,
+}: {
+  n: number;
+  section: DesignSection;
+  open: boolean;
+  locked: boolean;
+  onOpen: () => void;
+  hintAt: (seq: string, i: number) => boolean;
+}) {
   // Short sections open whole; a long one (Equipment) opens only its first group.
   const [shut, setShut] = useState<string[]>(() => (section.subs.length > 3 ? section.subs.slice(1).map((x) => x.label) : []));
   return (
@@ -4032,17 +3712,19 @@ function PreviewSectionView({ n, section, open, onOpen }: { n: number; section: 
       <button
         type="button"
         onClick={onOpen}
+        disabled={locked}
         aria-expanded={open}
-        className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left ${open ? "" : "hover:bg-white/[0.06]"}`}
+        title={locked ? "Finish the sections above first" : undefined}
+        className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left disabled:cursor-not-allowed disabled:opacity-45 ${open ? "" : "enabled:hover:bg-white/[0.06]"}`}
       >
         <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${open ? "bg-gold text-navy" : "bg-white/10 text-white/80"}`}>
           {String(n).padStart(2, "0")}
         </span>
-        <span className="flex-1 leading-tight">
+        <span className="min-w-0 flex-1 leading-tight">
           <span className="block text-sm font-bold uppercase tracking-wider">{section.label}</span>
           {!open && <span className="block truncate text-xs text-white/60">{section.summary}</span>}
         </span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`transition-transform ${open ? "rotate-180" : ""}`}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 transition-transform ${open ? "rotate-180" : ""}`}>
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
@@ -4051,48 +3733,80 @@ function PreviewSectionView({ n, section, open, onOpen }: { n: number; section: 
           {section.subs.map((sub) => {
             const subOpen = !shut.includes(sub.label);
             return (
-              <div key={sub.label} className="rounded-lg bg-white text-navy">
-                <button
-                  type="button"
-                  aria-expanded={subOpen}
-                  onClick={() => setShut((x) => (subOpen ? [...x, sub.label] : x.filter((l) => l !== sub.label)))}
-                  className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm font-semibold"
-                >
-                  {sub.label}
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true" className={`text-steel transition-transform ${subOpen ? "rotate-180" : ""}`}>
-                    <path d="M6 9l6 6 6-6" />
-                  </svg>
-                </button>
-                {subOpen && (
-                  <ul className="space-y-1 px-2 pb-2">
-                    {sub.rows.length === 0 && <li className="px-1 pb-1 text-xs text-steel">{sub.note}</li>}
-                    {sub.rows.map((r) => {
-                      const on = sub.selected.includes(r.code);
-                      return (
-                        <li key={r.code}>
-                          <button
-                            type="button"
-                            disabled={!sub.onPick}
-                            role={sub.multi ? "checkbox" : "radio"}
-                            aria-checked={on}
-                            onClick={() => sub.onPick?.(r.code)}
-                            className={`flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left text-sm transition-colors disabled:cursor-default ${on ? "border-gold bg-gold/15" : "border-line enabled:hover:border-steel/50"}`}
-                          >
-                            <span aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 border ${sub.multi ? "rounded" : "rounded-full"} ${on ? "border-gold bg-gold" : "border-steel/40"}`} />
-                            <span className="flex-1 font-medium leading-tight">{r.name}</span>
-                            <span className="text-xs text-steel">{sub.onPick ? `+${formatPrice(r.price)}` : "Included"}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                    {sub.rows.length > 0 && sub.note && sub.label === "Your Choices" && <li className="px-1 pt-1 text-xs text-steel">{sub.note}</li>}
-                  </ul>
-                )}
+              <div key={sub.label}>
+                {sub.hint && sub.rows.length > 0 && hintAt(sub.hint.seq, sub.hint.i) && <MarkerHint light follow={sub.hint.i > 0} lines={sub.hint.lines} />}
+                <div className="rounded-lg bg-white text-navy">
+                  <button
+                    type="button"
+                    aria-expanded={subOpen}
+                    onClick={() => setShut((x) => (subOpen ? [...x, sub.label] : x.filter((l) => l !== sub.label)))}
+                    className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm font-semibold"
+                  >
+                    {sub.label}
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true" className={`text-steel transition-transform ${subOpen ? "rotate-180" : ""}`}>
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
+                  {subOpen && (
+                    <ul role={sub.onPick && !sub.multi ? "radiogroup" : undefined} aria-label={sub.label} className="space-y-1 px-2 pb-2">
+                      {sub.rows.length === 0 && <li className="px-1 pb-1 text-xs text-steel">{sub.note}</li>}
+                      {sub.rows.map((r) => (
+                        <DesignRowView key={r.code} row={r} sub={sub} />
+                      ))}
+                      {sub.rows.length > 0 && sub.note && <li className="px-1 pt-1 text-[11px] leading-snug text-steel">{sub.note}</li>}
+                    </ul>
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
       )}
     </section>
+  );
+}
+
+/** One choice: a tick or a radio, its name, its price, and a details button where there are details. */
+function DesignRowView({ row, sub }: { row: DesignRow; sub: DesignSub }) {
+  const included = row.price === "included";
+  const on = included || sub.selected.includes(row.code);
+  const choosable = !included && !!sub.onPick;
+  const body = (
+    <>
+      {row.thumb ? (
+        <span className="relative h-8 w-10 shrink-0 overflow-hidden rounded bg-offwhite">
+          <Image src={row.thumb} alt="" fill sizes="40px" className="object-cover" />
+        </span>
+      ) : (
+        <span aria-hidden="true" className={`grid h-3.5 w-3.5 shrink-0 place-items-center border ${sub.multi || included ? "rounded" : "rounded-full"} ${on ? "border-gold bg-gold" : "border-steel/40"}`}>
+          {included && (
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>
+          )}
+        </span>
+      )}
+      <span className="flex-1 font-medium leading-tight">{row.name}</span>
+      <span className="shrink-0 text-xs text-steel">{included ? "Included" : `+${formatPrice(row.price as number)}`}</span>
+    </>
+  );
+  const cls = `flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left text-sm transition-colors ${on && !included ? "border-gold bg-gold/15" : "border-line"}`;
+  return (
+    <li className="flex items-stretch gap-1">
+      {choosable ? (
+        <button type="button" role={sub.multi ? "checkbox" : "radio"} aria-checked={on} onClick={() => sub.onPick!(row.code)} className={`${cls} hover:border-steel/50`}>
+          {body}
+        </button>
+      ) : row.details ? (
+        <button type="button" onClick={row.details} className={`${cls} hover:border-steel/50`} aria-label={`${row.name}, included. Details`}>
+          {body}
+        </button>
+      ) : (
+        <div className={cls}>{body}</div>
+      )}
+      {choosable && row.details && (
+        <button type="button" onClick={row.details} aria-label={`Details: ${row.name}`} title="Details" className="grid w-8 shrink-0 place-items-center rounded-md text-steel hover:bg-offwhite hover:text-navy">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+        </button>
+      )}
+    </li>
   );
 }
