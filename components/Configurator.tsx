@@ -1275,6 +1275,7 @@ function LineupStage({
   codes,
   orbit,
   big = false,
+  fill = false,
   onToggleBig,
 }: {
   vanId: string | null;
@@ -1282,6 +1283,8 @@ function LineupStage({
   codes: string[];
   orbit: string;
   big?: boolean;
+  /** Fill the parent edge to edge, as full screen does (the /preview layout). */
+  fill?: boolean;
   onToggleBig: () => void;
 }) {
   const viewer = useRef<LineupViewerElement>(null);
@@ -1507,7 +1510,7 @@ function LineupStage({
      * taller than the screen leaves under the header and the price bar. */
     <div
       className={
-        big
+        big || fill
           ? "relative h-full w-full bg-offwhite"
           : "relative aspect-square max-h-[calc(100svh-15rem)] w-full rounded-2xl overflow-hidden bg-offwhite"
       }
@@ -1623,8 +1626,8 @@ function LineupStage({
         })}
       </model-viewer>
       {/* The page's hints sit under the stage, out of sight in full screen. */}
-      {big && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4">
+      {(big || fill) && (
+        <div className={`pointer-events-none absolute inset-x-0 bottom-4 justify-center px-4 ${fill && !big ? "hidden sm:flex" : "flex"}`}>
           <ViewerLegend className="rounded-full bg-white/90 px-5 py-2 shadow ring-1 ring-line" />
         </div>
       )}
@@ -3854,5 +3857,242 @@ function SummaryBar({
         )}
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------------ */
+/* Sample layout for review (owner, 2026-12-21): the 3D view across the whole
+ * width, and every step as a section of one sidebar on the right, each
+ * opening to its sub-sections, the running total and Continue at its foot.
+ * Lives at /preview, unlinked and kept out of search, and sends nothing to
+ * HubSpot. Bed through Extras and Equipment are live; Your Van and the Build
+ * Sheet show what the real ones would hold. */
+type PreviewRow = { code: string; name: string; price: number };
+type PreviewSub = { label: string; rows: PreviewRow[]; selected: string[]; multi?: boolean; onPick?: (code: string) => void; note?: string };
+type PreviewSection = { key: string; label: string; summary: string; orbit?: number; subs: PreviewSub[] };
+
+export function LayoutPreview({ catalog }: { catalog: Catalog }) {
+  const [build, setBuild] = useState<BuildState>(() => decodeBuild(catalog, "~~~~sprinter-170~BD01"));
+  const layout = parseLayout(build.layout);
+  const setLayout = (change: (l: Layout) => Layout) =>
+    setBuild((b) => ({ ...b, layout: layoutCode(change(parseLayout(b.layout))) }));
+  const choose = (id: Slot["id"]) => (code: string) => setLayout((l) => pick(l, id, code));
+  const price = (code: string) => piecePrice(catalog.pricing.layout, code);
+  const rows = (pieces: Piece[]) => pieces.map((p) => ({ code: p.code, name: p.name, price: price(p.code) }));
+  const name = (code?: string) => (code ? (slot("BD").pieces.concat(...SLOTS.map((s) => s.pieces)).find((p) => p.code === code)?.name ?? code) : "Not chosen");
+
+  const upgrades = upgradesFor(catalog, build.vanLengthId);
+  const groups = [...new Set(upgrades.map((o) => o.group ?? "Other"))];
+  const awd = build.selected.includes("VO01");
+  const total = priceBuild(catalog, build).total;
+
+  const sections: PreviewSection[] = [
+    {
+      key: "van",
+      label: "Your Van",
+      summary: `Sprinter 170, ${awd ? "AWD" : "2WD"}`,
+      subs: [
+        { label: "Van", rows: [{ code: "s170", name: 'Mercedes-Benz Sprinter 170", high roof', price: 0 }], selected: ["s170"] },
+        {
+          label: "Drive",
+          rows: [
+            { code: "2WD", name: "2WD", price: 0 },
+            { code: "VO01", name: "AWD (4MATIC)", price: catalog.options.find((o) => o.id === "VO01")?.price ?? 0 },
+          ],
+          selected: [awd ? "VO01" : "2WD"],
+          onPick: (id) => setBuild((b) => ((id === "VO01") !== b.selected.includes("VO01") ? toggleOption(catalog, b, "VO01") : b)),
+        },
+      ],
+    },
+    {
+      key: "bed",
+      label: "Bed",
+      orbit: BED_STEP,
+      summary: name(layout.picks.BD),
+      subs: [
+        { label: "Bed", rows: rows(slot("BD").pieces), selected: [layout.picks.BD ?? ""], onPick: choose("BD") },
+        ...(piecesFor("BC", layout).length ? [{ label: "Bed Cap", rows: rows(piecesFor("BC", layout)), selected: [layout.picks.BC ?? ""], onPick: choose("BC") }] : []),
+      ],
+    },
+    {
+      key: "driver",
+      label: "Driver Side",
+      orbit: DRIVER_STEP,
+      summary: layout.picks.LR ? name(layout.picks.LR) : name(layout.picks.SH),
+      subs: [
+        { label: "Shower or Closet", rows: rows(slot("SH").pieces), selected: [layout.picks.SH ?? ""], onPick: choose("SH") },
+        { label: "Living Room", rows: rows(livingRoomsFor(layout)), selected: [layout.picks.LR ?? ""], onPick: choose("LR"), note: "Choose a shower or closet first." },
+      ],
+    },
+    {
+      key: "passenger",
+      label: "Passenger Side",
+      orbit: PASSENGER_STEP,
+      summary: layout.picks.PI ? name(layout.picks.PI) : "Not chosen",
+      subs: [
+        { label: "Comes Standard", rows: rows(standardFor(layout)), selected: standardFor(layout).map((p) => p.code), multi: true },
+        { label: "Kitchenette Insert", rows: rows(piecesFor("PI", layout)), selected: [layout.picks.PI ?? ""], onPick: choose("PI") },
+        { label: "Kitchen Uppers", rows: rows(piecesFor("PU", layout)), selected: [layout.picks.PU ?? ""], onPick: choose("PU") },
+      ],
+    },
+    {
+      key: "extras",
+      label: "Extras",
+      orbit: EXTRAS_STEP,
+      summary: layout.extras.length ? `${layout.extras.length} added` : "None yet",
+      subs: [{ label: "Extras", rows: rows(extrasFor(layout)), selected: layout.extras, multi: true, onPick: (c) => setLayout((l) => toggleExtra(l, c)) }],
+    },
+    {
+      key: "equipment",
+      label: "Equipment",
+      summary: `${build.selected.filter((id) => !DRIVETRAIN.has(id)).length} upgrades`,
+      subs: groups.map((g) => ({
+        label: g,
+        rows: upgrades.filter((o) => (o.group ?? "Other") === g).map((o) => ({ code: o.id, name: o.name, price: o.price })),
+        selected: build.selected,
+        multi: true,
+        onPick: (id: string) => setBuild((b) => toggleOption(catalog, b, id)),
+      })),
+    },
+    {
+      key: "sheet",
+      label: "Build Sheet",
+      summary: "Review and download",
+      subs: [
+        {
+          label: "Your Choices",
+          rows: SLOTS.map((s) => layout.picks[s.id]).filter((c): c is string => !!c).concat(layout.extras).map((c) => ({ code: c, name: name(c), price: price(c) })),
+          selected: [],
+          multi: true,
+          note: "The real one lists every line, priced, with Download Build Sheet.",
+        },
+      ],
+    },
+  ];
+
+  const [open, setOpen] = useState("bed");
+  const at = sections.findIndex((s) => s.key === open);
+  const orbitStep = sections.slice(0, at + 1).reverse().find((s) => s.orbit)?.orbit ?? BED_STEP;
+  const codes = stageCodes(layout, orbitStep);
+  const frame = useRef<HTMLDivElement>(null);
+  const [fs, setFs] = useState(false);
+  useEffect(() => {
+    const sync = () => setFs(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const toggleBig = () => (document.fullscreenElement ? document.exitFullscreen() : frame.current?.requestFullscreen?.());
+
+  return (
+    <CatalogContext.Provider value={catalog}>
+      <div className="flex h-svh flex-col">
+        <Header />
+        <div ref={frame} className="relative flex-1 overflow-hidden bg-offwhite">
+          {/* The van frames itself in the room left of the sidebar; the sidebar
+              floats over the same backdrop, so it still reads as one view. */}
+          <div className="absolute inset-x-0 top-0 bottom-[55%] sm:bottom-0 sm:right-[24.5rem]">
+            <LineupStage key={layout.picks.BD} vanId="sprinter-170" bed={layout.picks.BD} codes={codes} orbit={STAGE_ORBIT[orbitStep].replace(/\S+%$/, "100%")} fill big={fs} onToggleBig={toggleBig} />
+          </div>
+          <aside
+            aria-label="Your build"
+            className="absolute inset-x-2 bottom-2 z-10 flex max-h-[54%] flex-col overflow-hidden rounded-2xl bg-navy text-white shadow-2xl sm:inset-x-auto sm:bottom-3 sm:right-3 sm:top-16 sm:max-h-none sm:w-[23rem]"
+          >
+            <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+              {sections.map((s, i) => (
+                <PreviewSectionView key={s.key} n={i + 1} section={s} open={open === s.key} onOpen={() => setOpen(open === s.key ? "" : s.key)} />
+              ))}
+            </div>
+            <div className="border-t border-white/10 p-4">
+              <p className="flex items-baseline gap-2">
+                <span className="brand-heading text-2xl" style={{ color: "white" }}>{formatPrice(total)}</span>
+                <span className="text-sm text-white/70">Est. build total</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => setOpen(sections[Math.min(sections.length - 1, Math.max(0, at) + 1)].key)}
+                className="mt-3 w-full rounded-full bg-gold py-3 font-semibold text-navy hover:brightness-95"
+              >
+                {at === sections.length - 1 ? "Download Build Sheet" : `Continue to ${sections[Math.min(sections.length - 1, Math.max(0, at) + 1)].label}`} &rarr;
+              </button>
+              <p className="mt-2 text-[11px] leading-snug text-white/55">Prices and features shown are current and may change.</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </CatalogContext.Provider>
+  );
+}
+
+/** One main section: a numbered bar with the current pick, opening to its sub-sections. */
+function PreviewSectionView({ n, section, open, onOpen }: { n: number; section: PreviewSection; open: boolean; onOpen: () => void }) {
+  // Short sections open whole; a long one (Equipment) opens only its first group.
+  const [shut, setShut] = useState<string[]>(() => (section.subs.length > 3 ? section.subs.slice(1).map((x) => x.label) : []));
+  return (
+    <section className={`rounded-xl ${open ? "bg-white/[0.06]" : ""}`}>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-expanded={open}
+        className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left ${open ? "" : "hover:bg-white/[0.06]"}`}
+      >
+        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${open ? "bg-gold text-navy" : "bg-white/10 text-white/80"}`}>
+          {String(n).padStart(2, "0")}
+        </span>
+        <span className="flex-1 leading-tight">
+          <span className="block text-sm font-bold uppercase tracking-wider">{section.label}</span>
+          {!open && <span className="block truncate text-xs text-white/60">{section.summary}</span>}
+        </span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`transition-transform ${open ? "rotate-180" : ""}`}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div className="space-y-2 px-2.5 pb-3">
+          {section.subs.map((sub) => {
+            const subOpen = !shut.includes(sub.label);
+            return (
+              <div key={sub.label} className="rounded-lg bg-white text-navy">
+                <button
+                  type="button"
+                  aria-expanded={subOpen}
+                  onClick={() => setShut((x) => (subOpen ? [...x, sub.label] : x.filter((l) => l !== sub.label)))}
+                  className="flex w-full items-center justify-between px-3 py-2.5 text-left text-sm font-semibold"
+                >
+                  {sub.label}
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true" className={`text-steel transition-transform ${subOpen ? "rotate-180" : ""}`}>
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                {subOpen && (
+                  <ul className="space-y-1 px-2 pb-2">
+                    {sub.rows.length === 0 && <li className="px-1 pb-1 text-xs text-steel">{sub.note}</li>}
+                    {sub.rows.map((r) => {
+                      const on = sub.selected.includes(r.code);
+                      return (
+                        <li key={r.code}>
+                          <button
+                            type="button"
+                            disabled={!sub.onPick}
+                            role={sub.multi ? "checkbox" : "radio"}
+                            aria-checked={on}
+                            onClick={() => sub.onPick?.(r.code)}
+                            className={`flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left text-sm transition-colors disabled:cursor-default ${on ? "border-gold bg-gold/15" : "border-line enabled:hover:border-steel/50"}`}
+                          >
+                            <span aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 border ${sub.multi ? "rounded" : "rounded-full"} ${on ? "border-gold bg-gold" : "border-steel/40"}`} />
+                            <span className="flex-1 font-medium leading-tight">{r.name}</span>
+                            <span className="text-xs text-steel">{sub.onPick ? `+${formatPrice(r.price)}` : "Included"}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                    {sub.rows.length > 0 && sub.note && sub.label === "Your Choices" && <li className="px-1 pt-1 text-xs text-steel">{sub.note}</li>}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
