@@ -631,7 +631,10 @@ function rig(doc: Document, parts: { code: string; n: Node; box: Box }[]): Rigge
           moves: [
             { nodes: table.top.map(lift), pivot: [0, 0, 0], from: {}, to: { shift: [0, -tdrop, 0] }, window: [0, 0.55] },
             { nodes: table.post.map(lift), pivot: [mid(table.sb, 0), table.sb.min[1], mid(table.sb, 2)], from: {}, to: { sy }, window: [0, 0.55] },
-            { nodes: cushions, pivot: [0, 0, 0], from: { shift: [0, LIFT, 0], hidden: true }, to: {}, window: [0.55, 1] },
+            /* Pivoted on the cushions themselves: hidden is scale 0, and at the
+             * sheet origin they collapsed to a point some 90 m from the van,
+             * which the viewer framed as part of the model (owner, 2026-12-21). */
+            { nodes: cushions, pivot: [(from + to) / 2, fb.min[1], mid(fb, 2)], from: { shift: [0, LIFT, 0], hidden: true }, to: {}, window: [0.55, 1] },
           ],
           dot: (_, u) => [[mid(table.tb, 0), table.tb.max[1] + 0.004 - tdrop * u[0] + size(fb)[1] * u[2], mid(table.tb, 2)], [0, 1, 0]],
         });
