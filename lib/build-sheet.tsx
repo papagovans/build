@@ -159,6 +159,9 @@ function BuildSheet({
   const base = baseItemsFor(catalog, build.vanLengthId).filter((b) => !replaced.has(b.code));
   const brand = (x: { manufacturer?: string; model?: string }) => [x.manufacturer, x.model].filter(Boolean).join(" ") || undefined;
   const sections: { title: string; lines: Line[] }[] = [
+    ...(breakdown.colors.length
+      ? [{ title: "Your colors", lines: breakdown.colors.map((c) => ({ name: `${c.group}: ${c.choice}`, price: null })) }]
+      : []),
     ...[...new Set(base.map((b) => b.category))].map((c) => ({
       title: `Base options: ${c}`,
       lines: base.filter((b) => b.category === c).map((b) => ({ name: `${b.qty > 1 ? `${b.qty}x ` : ""}${b.name}`, note: brand(b), price: null })),

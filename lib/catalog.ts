@@ -196,53 +196,70 @@ export interface ColorGroup {
   choices: ColorChoice[];
 }
 
+/* Placeholder colours (owner, 2026-12-21): made up until Papago picks the
+ * real ones. The first in each group is the default. Ids ride in `?b=`, so
+ * renaming one later only drops that pick back to the default. */
 export const COLOR_GROUPS: ColorGroup[] = [
+  {
+    id: "cabinetry",
+    categoryId: "finishes",
+    name: "Cabinetry",
+    blurb: "Cabinet boxes and doors",
+    choices: [
+      { id: "cabinetry-canyon-white", name: "Canyon White", hex: "#ece8df", price: 0 },
+      { id: "cabinetry-sandstone", name: "Sandstone", hex: "#d8c9ad", price: 0 },
+      { id: "cabinetry-desert-sage", name: "Desert Sage", hex: "#9aa88f", price: 0 },
+      { id: "cabinetry-juniper", name: "Juniper", hex: "#5e6f5a", price: 0 },
+      { id: "cabinetry-slate-blue", name: "Slate Blue", hex: "#6f8597", price: 0 },
+      { id: "cabinetry-papago-navy", name: "Papago Navy", hex: "#303c47", price: 0 },
+      { id: "cabinetry-graphite", name: "Graphite", hex: "#4a4d52", price: 0 },
+      { id: "cabinetry-walnut", name: "Walnut", hex: "#6b4630", hex2: "#7f5539", price: 0 },
+    ],
+  },
   {
     id: "flooring",
     categoryId: "finishes",
     name: "Flooring",
-    blurb: "Waterproof luxury vinyl plank",
+    blurb: "Waterproof vinyl plank",
     choices: [
-      { id: "floor-natural-oak", name: "Natural Oak", hex: "#c8a072", hex2: "#b08a5c", price: 0 },
-      { id: "floor-weathered-grey", name: "Weathered Grey", hex: "#9b9791", hex2: "#847f79", price: 0 },
-      { id: "floor-walnut", name: "Walnut", hex: "#6b4630", hex2: "#563524", price: 0 },
-      { id: "floor-charcoal", name: "Charcoal Ash", hex: "#4a4a4c", hex2: "#3a3a3c", price: 0 },
+      { id: "flooring-natural-oak", name: "Natural Oak", hex: "#c8a072", hex2: "#b08a5c", price: 0 },
+      { id: "flooring-white-oak", name: "White Oak", hex: "#ddc9a6", hex2: "#cbb48d", price: 0 },
+      { id: "flooring-hickory", name: "Hickory", hex: "#a0714a", hex2: "#8a5f3b", price: 0 },
+      { id: "flooring-weathered-grey", name: "Weathered Grey", hex: "#9b9791", hex2: "#847f79", price: 0 },
+      { id: "flooring-walnut", name: "Walnut", hex: "#6b4630", hex2: "#563524", price: 0 },
+      { id: "flooring-charcoal-ash", name: "Charcoal Ash", hex: "#4a4a4c", hex2: "#3a3a3c", price: 0 },
+    ],
+  },
+  {
+    id: "countertops",
+    categoryId: "finishes",
+    name: "Countertops",
+    blurb: "Galley counter, table and boards",
+    choices: [
+      { id: "countertops-bamboo", name: "Bamboo", hex: "#d6b37c", hex2: "#c39c62", price: 0 },
+      { id: "countertops-acacia", name: "Acacia", hex: "#b5834a", hex2: "#9a6c3a", price: 0 },
+      { id: "countertops-walnut-block", name: "Walnut Block", hex: "#6b4630", hex2: "#523425", price: 0 },
+      { id: "countertops-white-quartz", name: "White Quartz", hex: "#eceae5", price: 0 },
+      { id: "countertops-concrete", name: "Concrete", hex: "#a8a6a1", price: 0 },
+      { id: "countertops-matte-black", name: "Matte Black", hex: "#2f3133", price: 0 },
     ],
   },
   {
     id: "walls",
     categoryId: "finishes",
-    name: "Wall Panels",
-    blurb: "Upholstered and paneled surfaces",
+    name: "Wall & Ceiling",
+    blurb: "Wall panels and headliner",
     choices: [
-      { id: "wall-birch", name: "Birch Ply", hex: "#e2cba4", hex2: "#cdb389", price: 0 },
-      { id: "wall-warm-white", name: "Warm White", hex: "#f2efe8", price: 0 },
-      { id: "wall-sage", name: "Desert Sage", hex: "#9aa88f", price: 0 },
-      { id: "wall-charcoal-felt", name: "Charcoal Felt", hex: "#45484d", price: 0 },
-    ],
-  },
-  {
-    id: "cabinets",
-    categoryId: "finishes",
-    name: "Cabinet Faces",
-    blurb: "Powder-coated or hardwood fronts",
-    choices: [
-      { id: "cab-papago-navy", name: "Papago Navy", hex: "#303c47", price: 0 },
-      { id: "cab-slate", name: "Slate Grey", hex: "#7d848b", price: 0 },
-      { id: "cab-warm-white", name: "Warm White", hex: "#eeebe3", price: 0 },
-      { id: "cab-walnut", name: "Walnut Veneer", hex: "#5f3f2b", hex2: "#7a5238", price: 0 },
-    ],
-  },
-  {
-    id: "counter",
-    categoryId: "finishes",
-    name: "Countertop",
-    blurb: "Galley and dinette surfaces",
-    choices: [
-      { id: "counter-acacia", name: "Acacia Butcher Block", hex: "#b5834a", hex2: "#9a6c3a", price: 0 },
-      { id: "counter-walnut", name: "Walnut Block", hex: "#6b4630", hex2: "#523425", price: 0 },
-      { id: "counter-white-quartz", name: "White Quartz", hex: "#eceae5", price: 0 },
-      { id: "counter-black", name: "Matte Black", hex: "#2f3133", price: 0 },
+      { id: "walls-warm-white", name: "Warm White", hex: "#f2efe8", price: 0 },
+      { id: "walls-fog", name: "Fog", hex: "#cfcfca", price: 0 },
+      { id: "walls-oat", name: "Oat", hex: "#d9ccb4", price: 0 },
+      { id: "walls-desert-sage", name: "Desert Sage", hex: "#9aa88f", price: 0 },
+      { id: "walls-sky", name: "Sky", hex: "#7a9bb0", price: 0 },
+      { id: "walls-eucalyptus", name: "Eucalyptus", hex: "#6f7a5c", price: 0 },
+      { id: "walls-terracotta", name: "Terracotta", hex: "#a35f45", price: 0 },
+      { id: "walls-charcoal-felt", name: "Charcoal Felt", hex: "#45484d", price: 0 },
+      { id: "walls-driftwood", name: "Driftwood", hex: "#7d6b5a", price: 0 },
+      { id: "walls-stone", name: "Stone", hex: "#b9b3aa", price: 0 },
     ],
   },
 ];

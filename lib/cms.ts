@@ -18,6 +18,7 @@ import { loadPricing } from "./pricing-store";
 import type { PricingData } from "./workbook";
 import { withUpgrades } from "./upgrades";
 
+import { COLOR_GROUPS } from "./catalog";
 import type {
   Catalog,
   FloorPlan,
@@ -139,9 +140,9 @@ export async function loadCatalog(pricing?: PricingData): Promise<Catalog> {
       defaults: relSlugs(p.defaults),
     })),
 
-    /* Phase 1 of the streamlined builder has no colour step (owner, 2026-09-28).
-       The groups stay in the admin untouched; loading none keeps them off the
-       Build Sheet and out of the price until the step comes back. */
-    colorGroups: [],
+    /* The Colors step (owner, 2026-12-21) uses placeholder colours from code
+       until Papago settles the real ones; the admin's old colour groups stay
+       unused. All $0. */
+    colorGroups: COLOR_GROUPS,
   }));
 }

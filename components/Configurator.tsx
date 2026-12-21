@@ -91,15 +91,18 @@ const DRIVER_STEP = 3;
 const PASSENGER_STEP = 4;
 const EXTRAS_STEP = 5;
 const MODULAR_STEPS = [BED_STEP, DRIVER_STEP, PASSENGER_STEP, EXTRAS_STEP];
-const PLAN_STEP = 6;
-const GALLERY_STEP = 7;
+/* Colours for the finished layout (owner, 2026-12-21): after the extras,
+ * before the equipment. Modular vans only, since it repaints the 3D. */
+const COLORS_STEP = 6;
+const PLAN_STEP = 7;
+const GALLERY_STEP = 8;
 /* Phase 1 of the streamlined builder (owner, 2026-09-28): one included list,
  * no trim tiers, colours or upgrades. StepPackage, StepColors and StepOptions
  * below are kept, unused, for when upgrades come back. */
-const INCLUDED_STEP = 8;
+const INCLUDED_STEP = 9;
 /* Placeholder add-ons for now (owner, 2026-10-26; lib/upgrades.ts). */
-const UPGRADES_STEP = 9;
-const SUMMARY_STEP = 10;
+const UPGRADES_STEP = 10;
+const SUMMARY_STEP = 11;
 
 /* The category that owns the colour swatches. It gets its own step; every
  * other category is a section on the single Options page. */
@@ -320,7 +323,7 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
   /* Upgrades now share the Equipment page with the included items (owner,
    * 2026-12-14), so its own step is always skipped. */
   const skips = (i: number) =>
-    i === UPGRADES_STEP || (modular ? i === PLAN_STEP || i === GALLERY_STEP : MODULAR_STEPS.includes(i));
+    i === UPGRADES_STEP || (modular ? i === PLAN_STEP || i === GALLERY_STEP : MODULAR_STEPS.includes(i) || i === COLORS_STEP);
   const afterDetails = modular ? BED_STEP : PLAN_STEP;
 
   /** Whether each step's own choices are made. */
@@ -335,7 +338,7 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
             ? Boolean(layout.picks.SH && layout.picks.LR)
             : i === PASSENGER_STEP
               ? Boolean(layout.picks.PI && layout.picks.PU)
-              : i === EXTRAS_STEP
+              : i === EXTRAS_STEP || i === COLORS_STEP
                 ? true
                 : Boolean(build.floorPlanId);
   const canAdvance = done(step);
@@ -592,13 +595,31 @@ type LineupViewerElement = HTMLElement & {
   getBoundingBoxCenter(): { x: number; y: number; z: number };
   queryHotspot(name: string): { position: { x: number; y: number; z: number } } | null;
   positionAndNormalFromPoint(x: number, y: number): { position: { x: number; y: number; z: number } } | null;
+  model?: {
+    materials: {
+      name: string;
+      pbrMetallicRoughness: {
+        baseColorFactor: number[];
+        setBaseColorFactor(color: string | number[]): void;
+        baseColorTexture: { texture: unknown; setTexture(texture: unknown): void };
+      };
+    }[];
+  };
 };
 
-/* Clicking a dot (owner, 2026-12-17): the camera backs out to the whole van,
- * turns to the side that part is seen from, slides over to it, closes in,
- * and only then works it. Angles are model-viewer's theta and phi in degrees:
+/* Which 3D materials each colour group repaints. The models carry no walls
+ * or ceiling yet (the van is drawn open), so that group only reaches the
+ * Build Sheet for now. */
+const COLOR_MATERIALS: Record<string, RegExp> = {
+  cabinetry: /^PV Cabinet Paint$/,
+  flooring: /^(PV Floor Wood|flexx-wood-105)$/,
+  countertops: /^Natural Bamboo/,
+};
+
+/* Clicking a dot (owner, 2026-12-21): one smooth flight to the side that part
+ * is seen from, closing in on it, and only then it works. Angles are model-viewer's theta and phi in degrees:
  * theta 0 looks from the open passenger side, -90 from the back doors. */
-const FOCUS = { radius: 3.4, out: 650, turn: 800, slide: 550, in: 750 };
+const FOCUS = { radius: 3.4, ms: 1700 };
 function viewFor(id: string): [number, number, number] {
   if (id.startsWith("tray-")) return [-90, 62, 4]; // the garage, from the back
   if (id.endsWith("-door")) return [0, 78, FOCUS.radius]; // driver-side upper cabinet
@@ -617,6 +638,8 @@ const MODEL_ACTIONS = modelActions as Record<string, ModelAction[]>;
 const metres = (v: number[]) => v.map((x) => `${x}m`).join(" ");
 /** The dot's place a fraction f of the way through opening. */
 function along(path: number[][], f: number) {
+  // A frame's timestamp can fall just before its animation's start: clamp.
+  f = Math.min(1, Math.max(0, f));
   const i = Math.min(path.length - 2, Math.floor(f * (path.length - 1)));
   const t = f * (path.length - 1) - i;
   return path[i].map((x, k) => x + (path[i + 1][k] - x) * t);
@@ -647,12 +670,16 @@ function LineupStage({
   orbit,
   big = false,
   fill = false,
+  paint = {},
   onToggleBig,
 }: {
   vanId: string | null;
   bed?: string;
   codes: string[];
   orbit: string;
+  /** Each colour group's pick: its colour, whether it is a wood (keeps the
+   * model's grain), and the group's first colour, which the grain is drawn as. */
+  paint?: Record<string, { hex: string; grain: boolean; ref: string }>;
   big?: boolean;
   /** Fill the parent edge to edge, as full screen does (the /preview layout). */
   fill?: boolean;
@@ -673,6 +700,37 @@ function LineupStage({
    * out that view sits, so backing out returns to it. */
   const zoomed = useRef<string | null>(null);
   const home = useRef(0);
+  /* The Colors step's picks, painted onto the matching materials. A wood
+   * keeps the model's grain, shifted from the group's first colour to the
+   * pick; a solid colour replaces the grain. Originals are kept to go back to. */
+  const paintKey = JSON.stringify(paint);
+  const original = useRef(new Map<string, { texture: unknown; factor: number[] }>());
+  useEffect(() => {
+    const el = viewer.current;
+    if (!el?.model || !loaded) return;
+    const want: NonNullable<typeof paint> = JSON.parse(paintKey);
+    const lin = (hex: string) =>
+      [1, 3, 5].map((k) => {
+        const c = parseInt(hex.slice(k, k + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+    for (const m of el.model.materials)
+      for (const [group, pick] of Object.entries(want)) {
+        if (!COLOR_MATERIALS[group]?.test(m.name)) continue;
+        const pbr = m.pbrMetallicRoughness;
+        if (!original.current.has(m.name)) original.current.set(m.name, { texture: pbr.baseColorTexture?.texture ?? null, factor: [...pbr.baseColorFactor] });
+        const o = original.current.get(m.name)!;
+        if (o.texture && pick.grain) {
+          const [to, from] = [lin(pick.hex), lin(pick.ref)];
+          pbr.baseColorTexture.setTexture(o.texture);
+          pbr.setBaseColorFactor([...to.map((c, k) => Math.min(1, (o.factor[k] * c) / Math.max(from[k], 1e-3))), 1]);
+        } else {
+          if (o.texture) pbr.baseColorTexture.setTexture(null);
+          pbr.setBaseColorFactor(pick.hex);
+        }
+      }
+  }, [loaded, paintKey]);
+
   /* A new step (or panel tab) turns the camera to its side: let go of any
    * part the view had closed in on. */
   useEffect(() => {
@@ -716,53 +774,48 @@ function LineupStage({
   }, [loaded, key]);
 
   /**
-   * Backs out to the whole van (if closed in), turns to the side `id` is
-   * seen from, slides over to `pos`, closes in, then runs `then`. Clicking the
-   * part already in close-up just runs `then`.
+   * One flight to `pos`, seen from the side `id` is viewed from, then runs
+   * `then`. Target, angle and distance all move together on one curve, and
+   * the distance swings out partway (to the whole-van view at most) so a
+   * close-up to close-up move arcs around the van rather than through it.
+   * Clicking the part already in close-up just runs `then`.
    */
-  async function focusOn(id: string, pos: number[], then: () => void) {
+  function focusOn(id: string, pos: number[], then: () => void) {
     const el = viewer.current;
     if (!el) return then();
     if (zoomed.current === id) return then();
     const run = ++flight.current;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-    const turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d)); // the short way round
-    /** One leg: target x y z, theta, phi, radius. False if a newer click took over. */
-    const leg = (to: number[], ms: number) =>
-      new Promise<boolean>((done) => {
-        const t0 = el.getCameraTarget();
-        const o0 = el.getCameraOrbit();
-        const from = [t0.x, t0.y, t0.z, o0.theta, o0.phi, o0.radius];
-        to = [...to.slice(0, 3), from[3] + turn(to[3] - from[3]), to[4], to[5]];
-        if (reduce || from.every((v, k) => Math.abs(v - to[k]) < 0.02)) ms = 0;
-        const start = performance.now();
-        const frame = (now: number) => {
-          if (run !== flight.current) return done(false);
-          const t = ms ? Math.min(1, (now - start) / ms) : 1;
-          const [x, y, z, th, ph, r] = from.map((v, k) => v + (to[k] - v) * ease(t));
-          el.cameraTarget = `${x}m ${y}m ${z}m`;
-          el.cameraOrbit = `${th}rad ${ph}rad ${r}m`;
-          if (t < 1) return void requestAnimationFrame(frame);
-          el.jumpCameraToGoal();
-          done(true);
-        };
-        requestAnimationFrame(frame);
-      });
-    const o = el.getCameraOrbit();
-    if (!zoomed.current) home.current = o.radius;
+    // Smootherstep: no jolt at either end, so it reads as one glide.
+    const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
+    const t0 = el.getCameraTarget();
+    const o0 = el.getCameraOrbit();
+    if (!zoomed.current) home.current = o0.radius;
     zoomed.current = null;
-    const c = el.getBoundingBoxCenter();
-    const mid = [c.x, c.y, c.z];
     const [tDeg, pDeg, near] = viewFor(id);
-    const [th, ph] = [tDeg, pDeg].map((d) => (d * Math.PI) / 180);
-    const R = home.current;
-    if (!(await leg([...mid, o.theta, o.phi, R], FOCUS.out))) return; // back out
-    if (!(await leg([...mid, th, ph, R], FOCUS.turn))) return; // turn to its side
-    if (!(await leg([...pos, th, ph, R], FOCUS.slide))) return; // over to it
-    if (!(await leg([...pos, th, ph, Math.min(R, near)], FOCUS.in))) return; // close in
-    zoomed.current = id;
-    then();
+    const th = o0.theta + Math.atan2(Math.sin((tDeg * Math.PI) / 180 - o0.theta), Math.cos((tDeg * Math.PI) / 180 - o0.theta));
+    const from = [t0.x, t0.y, t0.z, o0.theta, o0.phi, o0.radius];
+    const to = [pos[0], pos[1], pos[2], th, (pDeg * Math.PI) / 180, Math.min(home.current, near)];
+    // How far it swings out: more for a bigger turn, never past the whole-van view.
+    const swing = Math.min(0.6, Math.abs(th - o0.theta) / Math.PI + 0.15);
+    const ms = reduce ? 0 : FOCUS.ms;
+    const start = performance.now();
+    const frame = (now: number) => {
+      if (run !== flight.current) return;
+      const t = ms ? Math.min(1, Math.max(0, (now - start) / ms)) : 1;
+      const e = ease(t);
+      const [x, y, z, a, b, r] = from.map((v, k) => v + (to[k] - v) * e);
+      const out = Math.max(0, home.current - r) * swing * Math.sin(Math.PI * e);
+      el.cameraTarget = `${x}m ${y}m ${z}m`;
+      el.cameraOrbit = `${a}rad ${b}rad ${r + out}m`;
+      // Follow the curve exactly: the viewer's own easing toward each new
+      // goal would lag behind it and then snap at the end.
+      el.jumpCameraToGoal();
+      if (t < 1) return void requestAnimationFrame(frame);
+      zoomed.current = id;
+      then();
+    };
+    requestAnimationFrame(frame);
   }
   /* No grey flash on load (owner, 2026-12-14): the effects load alongside the
    * model and the view stays hidden until they are in, then fades up. Devices
@@ -2612,6 +2665,28 @@ function StepDesigner({
       }],
     },
     {
+      key: "colors",
+      step: COLORS_STEP,
+      label: "Colors",
+      summary: catalog.colorGroups.map((g) => g.choices.find((c) => c.id === build.colors[g.id])?.name).filter(Boolean).join(" · ") || "Choose your colors",
+      subs: catalog.colorGroups.map((g, n) => ({
+        label: g.name,
+        rows: [],
+        selected: [],
+        content: (
+          <Swatches
+            group={g}
+            value={build.colors[g.id]}
+            onPick={(id) => {
+              setBuild((b) => setColor(b, g.id, id));
+              passed("colors", 0);
+            }}
+          />
+        ),
+        hint: n === 0 ? { seq: "colors", i: 0, lines: ["Make it yours:", "pick your colors."] } : undefined,
+      })),
+    },
+    {
       key: "equipment",
       step: INCLUDED_STEP,
       label: "Equipment",
@@ -2640,6 +2715,14 @@ function StepDesigner({
           rows: layoutLines(build.layout).map(({ label, piece }) => ({ code: piece.code, name: `${label}: ${piece.name}`, price: "included" as const, priceText: `+${formatPrice(price(piece.code))}` })),
           selected: [],
           multi: true,
+          closed: false,
+        },
+        {
+          label: "Your Colors",
+          rows: breakdown.colors.map((c) => ({ code: c.group, name: `${c.group}: ${c.choice}`, price: "included" as const, priceText: "Included" })),
+          selected: [],
+          multi: true,
+          closed: false,
         },
         {
           label: "Included in Every Van",
@@ -2745,6 +2828,12 @@ function StepDesigner({
           bed={layout.picks.BD}
           codes={codes}
           orbit={STAGE_ORBIT[shownStep].replace(/\S+%$/, "100%")}
+          paint={Object.fromEntries(
+            catalog.colorGroups.flatMap((g) => {
+              const c = g.choices.find((x) => x.id === build.colors[g.id]);
+              return c ? [[g.id, { hex: c.hex, grain: Boolean(c.hex2), ref: g.choices[0].hex }]] : [];
+            }),
+          )}
           fill
           big={big}
           onToggleBig={toggleBig}
@@ -2856,7 +2945,7 @@ function DesignSectionView({
 }) {
   // Short sections open whole; a long one (Equipment) opens only its first group.
   const [shut, setShut] = useState<string[]>(() =>
-    section.subs.filter((x, i) => x.closed || (section.subs.length > 3 && i > 0)).map((x) => x.label),
+    section.subs.filter((x, i) => x.closed || (x.closed === undefined && section.subs.length > 3 && i > 0)).map((x) => x.label),
   );
   /* A section that opens scrolls to the top of the sidebar, so Continue
    * never leaves the buyer looking at the closed ones above it. */
@@ -3046,6 +3135,39 @@ function BuildFacts() {
           </div>
         ))}
       </dl>
+    </div>
+  );
+}
+
+/** A colour group as round swatches, the chosen one ringed, its name below. */
+function Swatches({ group, value, onPick }: { group: ColorGroup; value?: string; onPick: (id: string) => void }) {
+  const chosen = group.choices.find((c) => c.id === value);
+  return (
+    <div className="px-3 pb-3">
+      <div role="radiogroup" aria-label={group.name} className="grid grid-cols-4 overflow-hidden rounded-lg border border-black/10">
+        {group.choices.map((c) => {
+          const on = c.id === value;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={c.name}
+              title={c.name}
+              onClick={() => onPick(c.id)}
+              className={`-mb-px -mr-px flex aspect-square items-center justify-center border-b border-r border-black/10 transition-colors hover:bg-offwhite ${on ? "relative z-10 outline outline-2 -outline-offset-2 outline-gold" : ""}`}
+            >
+              <span
+                className="block size-3/5 rounded-full shadow-inner ring-1 ring-black/10"
+                style={{ background: c.hex2 ? `linear-gradient(135deg, ${c.hex} 50%, ${c.hex2} 50%)` : c.hex }}
+              />
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-sm font-semibold text-navy">{chosen?.name ?? "Choose a color"}</p>
+      <p className="text-xs text-steel">{group.blurb}</p>
     </div>
   );
 }

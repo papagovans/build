@@ -694,6 +694,16 @@ as texture rather than pattern. It is `position: fixed` rather than
 `background-attachment: fixed`, which iOS Safari has never handled well, and
 `body` is transparent so the wash is not hidden behind it.
 
+**Colors** (owner, 2026-12-21) is section 07, after Extras: Cabinetry,
+Flooring, Countertops and Wall & Ceiling as round swatches. The colours are
+placeholders in `COLOR_GROUPS` (`lib/catalog.ts`), all $0, loaded from code
+rather than the admin until Papago settles the real set. Picks ride in `?b=`
+and print on the Build Sheet. The 3D repaints by material name
+(`COLOR_MATERIALS` in `Configurator.tsx`: `PV Cabinet Paint`, `PV Floor Wood`
+and `flexx-wood-105`, `Natural Bamboo`); a wood keeps the model's grain, a
+solid colour replaces it. The models have no walls or ceiling yet, so that
+group reaches the Build Sheet only.
+
 **One screen, the designer** (owner, 2026-12-21). Every step is a numbered
 section of one sidebar beside the 3D van (`StepDesigner`): Your Van, Your
 Info (the details form), Bed, Driver Side, Passenger Side, Extras, Equipment
