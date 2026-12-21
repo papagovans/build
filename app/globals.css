@@ -4,6 +4,10 @@
  * Brand tokens sampled from papagovans.com's live stylesheet so the
  * configurator reads as the same product as the main site.
  */
+/* A phone turned on its side (owner, 2026-12-21): wide enough for the
+ * desktop layout, too short for its header, legend and roomy sidebar. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 520px));
+
 @theme {
   --color-navy: #303c47;
   --color-navy-deep: #253038;

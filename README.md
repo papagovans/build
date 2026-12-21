@@ -694,6 +694,17 @@ as texture rather than pattern. It is `position: fixed` rather than
 `background-attachment: fixed`, which iOS Safari has never handled well, and
 `body` is transparent so the wash is not hidden behind it.
 
+**One screen, the designer** (owner, 2026-12-21). Every step is a numbered
+section of one sidebar beside the 3D van (`StepDesigner`): Your Van, Your
+Info (the details form), Bed, Driver Side, Passenger Side, Extras, Equipment
+and the Build Sheet (figures and the PDF download). The open section is the
+wizard's step, so the camera, `?b=` and the gating work off `step` as before.
+On a phone held upright the sidebar is a sheet along the bottom with a handle
+to pull it up; turned on its side the phone gets the desktop layout, made
+compact by the `short:` variant in `app/globals.css` (landscape, 520 px tall
+or less). The old full pages for these steps are gone; `StepFloorPlan` and
+`StepGallery` remain, unreached, for when floor plans return.
+
 **Wizard steps** are constants at the top of `components/Configurator.tsx`.
 
 They used to be partly computed: each category had its own step, so the length

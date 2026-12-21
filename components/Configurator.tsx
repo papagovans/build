@@ -32,7 +32,6 @@ import {
   getFloorPlan,
   fitsVan,
   baseItemsFor,
-  anchorOf,
   getOption,
   getPackages,
   optionsFor,
@@ -47,7 +46,6 @@ import {
   type FloorPlan,
   type Option,
   type VanLength,
-  VAN_MAKES,
   VAN_NOTE,
   vanLabel,
 } from "@/lib/catalog";
@@ -111,8 +109,6 @@ const COLOR_CATEGORY = "finishes";
  * browser picks up where they left off instead of starting over. Device only:
  * neither ever rides in the URL, and a shared ?b= link beats the saved build. */
 const CUSTOMER_KEY = "pv_customer";
-/* Set once a buyer has made their first move, so the Start Here hint stays gone. */
-const HINT_KEY = "pv_hint_van";
 /* How far each step's hint sequence has got, e.g. {"bed":1} once a bed is clicked. */
 const STEP_HINTS_KEY = "pv_hints";
 const WELCOME_KEY = "pv_welcome";
@@ -312,9 +308,6 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
     window.scrollTo({ top: 0 });
   }
 
-  const plan = build.floorPlanId
-    ? getFloorPlan(catalog, build.floorPlanId)
-    : undefined;
   const breakdown = useMemo(() => priceBuild(catalog, build), [catalog, build]);
   const van = build.vanLengthId ? getVanLength(catalog, build.vanLengthId) : undefined;
 
@@ -328,11 +321,6 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
    * 2026-12-14), so its own step is always skipped. */
   const skips = (i: number) =>
     i === UPGRADES_STEP || (modular ? i === PLAN_STEP || i === GALLERY_STEP : MODULAR_STEPS.includes(i));
-  const stepFrom = (from: number, dir: 1 | -1) => {
-    let next = from + dir;
-    while (skips(next)) next += dir;
-    return next;
-  };
   const afterDetails = modular ? BED_STEP : PLAN_STEP;
 
   /** Whether each step's own choices are made. */
@@ -366,40 +354,39 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
-  /* The designer (owner, 2026-12-21): a modular van's bed through equipment
-   * steps are one screen, the 3D view and a sidebar, with its own Continue. */
-  const designing = modular && DESIGN_STEPS.includes(step);
-  const stepNav = (
-    <div className="flex items-center justify-between">
-      <button
-        onClick={() => goTo(stepFrom(step, -1))}
-        className="px-6 py-3 text-sm font-medium text-steel hover:text-navy transition-colors"
-      >
-        ← Back
-      </button>
-      {step < SUMMARY_STEP && (
-        <button
-          onClick={() => goTo(stepFrom(step, 1))}
-          disabled={!canAdvance}
-          className="px-8 py-3 rounded-full bg-gold text-navy text-sm font-semibold hover:bg-gold-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {step === GALLERY_STEP
-            ? "Next: Equipment"
-            : step === INCLUDED_STEP
-              ? "Next: Build Sheet"
-              : "Next"}{" "}
-          →
-        </button>
-      )}
-      </div>
-  );
+  /* One screen for the whole build (owner, 2026-12-21): the 3D view and a
+   * sidebar, from choosing the van to downloading the Build Sheet. */
+  function chooseVan(id: string) {
+    setBuild((b) => {
+      const next = setVanLength(catalog, b, id);
+      /* No floor plan step, but the conversion price still lives on a plan,
+       * and every plan costs the same (owner, 2026-09-28): take the first that fits. */
+      if (next.floorPlanId) return next;
+      const plan = catalog.floorPlans.find((p) => planFitsLength(catalog, p.id, id));
+      return plan ? setFloorPlan(next, plan.id) : next;
+    });
+  }
+  function detailsDone() {
+    if (!isValidCustomer(customer)) return;
+    /* Not awaited: the buyer moves on at once; keepalive survives the move. */
+    if (!leadSent.current) {
+      leadSent.current = true;
+      fetch("/api/lead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({ ...customer, vanLength: van ? vanLabel(van) : undefined }),
+      }).catch(() => {});
+    }
+    goTo(sheetAfterDetails.current ? SUMMARY_STEP : afterDetails);
+    sheetAfterDetails.current = false;
+  }
 
   return (
     <CatalogContext.Provider value={catalog}>
-    <div className={`flex flex-col ${designing ? "h-svh" : "min-h-screen pb-28"}`}>
-      <Header />
-      <WelcomeDialog />
-      {designing && (
+      <div className="flex h-svh flex-col">
+        <Header />
+        <WelcomeDialog />
         <StepDesigner
           step={step}
           goTo={goTo}
@@ -411,140 +398,15 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
           onLayout={updateLayout}
           possessive={possessive}
           buildCode={fullCode(build.layout, catalog.pricing.vans[build.vanLengthId ?? ""]?.code)}
-          total={breakdown.total}
-          onSheet={() => goTo(SUMMARY_STEP)}
+          breakdown={breakdown}
+          customer={customer}
+          setCustomer={setCustomer}
+          onChooseVan={chooseVan}
+          onVanDone={() => goTo(isValidCustomer(customer) ? afterDetails : INTRO_STEP)}
+          onDetailsDone={detailsDone}
           onStartOver={startOver}
         />
-      )}
-      {!designing && (<>
-      {/* The introduction belongs to the first screen. Repeated on every step
-          it pushed the 3D views below the fold on a laptop. */}
-      {step === LENGTH_STEP && <Hero />}
-
-      {/* Van context and step nav travel together so neither scrolls away. */}
-      {/* The stepper shows from the very first screen, because "step 1 of 8" is
-          most useful to someone deciding whether to start at all. The van bar
-          above it waits until there is a van to name. */}
-      <div className="sticky top-0 z-30 shadow-sm">
-        {step > LENGTH_STEP && (
-          <VanContextBar
-            planName={modular ? undefined : plan?.name}
-            buildCode={modular ? fullCode(build.layout, catalog.pricing.vans[build.vanLengthId ?? ""]?.code) : undefined}
-            surname={surname}
-            van={van}
-          />
-        )}
-        <Stepper
-          step={step}
-          onJump={goTo}
-          canReach={canReach}
-          skips={skips}
-          onStartOver={build.vanLengthId ? startOver : undefined}
-        />
-        {/* Part of the pinned header, so it stays on screen the whole way down
-            the long included list instead of scrolling away under the bar. */}
-        {step === INCLUDED_STEP && build.floorPlanId && (
-          <IncludedNav floorPlanId={build.floorPlanId} vanLengthId={build.vanLengthId} />
-        )}
       </div>
-
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-10">
-        {step === INTRO_STEP && (
-          <StepIntro
-            customer={customer}
-            vanLengthName={van ? vanLabel(van) : undefined}
-            onChange={setCustomer}
-            onContinue={() => {
-              /* Deliberately not awaited. The buyer moves to the next screen
-               * immediately; whether the CRM answers is our problem, not
-               * theirs. keepalive so it survives the navigation. */
-              if (!leadSent.current && isValidCustomer(customer)) {
-                leadSent.current = true;
-                fetch("/api/lead", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  keepalive: true,
-                  body: JSON.stringify({
-                    ...customer,
-                    vanLength: van ? vanLabel(van) : undefined,
-                  }),
-                }).catch(() => {});
-              }
-              goTo(sheetAfterDetails.current ? SUMMARY_STEP : afterDetails);
-              sheetAfterDetails.current = false;
-            }}
-          />
-        )}
-
-        {step === LENGTH_STEP && (
-          <StepVanLength
-            selectedId={build.vanLengthId}
-            selected={build.selected}
-            possessive={possessive}
-            onToggle={(id) => setBuild((b) => toggleOption(catalog, b, id))}
-            onChoose={(id) =>
-              setBuild((b) => {
-                const next = setVanLength(catalog, b, id);
-                /* A modular van has no floor plan step, but the conversion
-                 * price still lives on a plan, and every plan costs the same
-                 * (owner, 2026-09-28). So it quietly takes the first that fits. */
-                if (!isModular(id) || next.floorPlanId) return next;
-                const plan = catalog.floorPlans.find((p) => planFitsLength(catalog, p.id, id));
-                return plan ? setFloorPlan(next, plan.id) : next;
-              })
-            }
-            /* Details already on file: going back to change the van is not
-               a reason to fill the form in again. */
-            onContinue={() => goTo(isValidCustomer(customer) ? afterDetails : INTRO_STEP)}
-          />
-        )}
-
-        {step === PLAN_STEP && (
-          <StepFloorPlan
-            selectedId={build.floorPlanId}
-            vanLengthId={build.vanLengthId}
-            possessive={possessive}
-            /* No auto-advance: picking a plan unlocks its 3D model on this
-               page, and the buyer moves on with Next once they have looked. */
-            onSelect={(id) => setBuild((b) => setFloorPlan(b, id))}
-          />
-        )}
-
-        {step === GALLERY_STEP && plan && (
-          <StepGallery plan={plan} onContinue={() => goTo(INCLUDED_STEP)} />
-        )}
-
-        {step === INCLUDED_STEP && build.floorPlanId && (
-          <StepIncluded
-            vanLengthId={build.vanLengthId}
-            selected={build.selected}
-            onToggle={(id) => setBuild((b) => toggleOption(catalog, b, id))}
-          />
-        )}
-
-        {step === SUMMARY_STEP && plan && (
-          <StepSummary
-            build={build}
-            breakdown={breakdown}
-            customer={customer}
-            possessive={possessive}
-            firstName={customer.firstName.trim()}
-          />
-        )}
-
-        {step > LENGTH_STEP && <div className="mt-12">{stepNav}</div>}
-      </main>
-
-      <SummaryBar
-        breakdown={breakdown}
-        planName={(modular ? undefined : plan?.name) ?? (van ? vanLabel(van) : undefined)}
-        onGetBuildSheet={() => goTo(SUMMARY_STEP)}
-        canFinish={canReach(SUMMARY_STEP)}
-        atSummary={step === SUMMARY_STEP}
-        vanLengthId={build.vanLengthId}
-      />
-      </>)}
-    </div>
     </CatalogContext.Provider>
   );
 }
@@ -554,7 +416,7 @@ export default function Configurator({ catalog }: { catalog: Catalog }) {
 export function Header() {
   return (
     <header className="bg-white border-b border-line">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 short:py-1.5 flex items-center justify-between">
         {/* New tab rather than same tab: a half-configured van lives in the
             ?b= URL and in this page's state, and sending someone back to the
             marketing site in place would quietly throw it away. */}
@@ -582,7 +444,7 @@ export function Header() {
           <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-navy">Beta</span>
         </p>
         <a href="tel:+14807617175" className="text-right leading-tight">
-          <span className="hidden sm:block text-xs text-steel">Questions? Call us</span>
+          <span className="hidden sm:block short:hidden text-xs text-steel">Questions? Call us</span>
           <span className="block whitespace-nowrap text-sm sm:text-base font-semibold text-navy">(480) 761-7175</span>
         </a>
       </div>
@@ -618,148 +480,7 @@ const BUILD_FACTS: { value: string; label: string; detail: string }[] = [
   },
 ];
 
-function Hero() {
-  /* Title on the left, the four facts on the right, so the builder starts
-   * higher on the page (owner, 2026-10-30). Stacks on a phone. */
-  return (
-    <section className="bg-white">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center">
-        <div>
-          <h1 className="brand-heading text-4xl sm:text-5xl leading-none">
-            Build Your Van
-          </h1>
-          <p className="mt-3 text-steel max-w-md">
-            A Mercedes-Benz Sprinter 170, with everything that comes in the
-            build listed item by item. Your estimated total updates as you go.
-          </p>
-        </div>
 
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line pt-5 lg:border-t-0 lg:pt-0 lg:border-l lg:pl-8">
-          {BUILD_FACTS.map((f) => (
-            <div key={f.value}>
-              <dt className="text-sm font-semibold text-navy leading-tight">{f.value}</dt>
-              <dd className="text-sm text-steel mt-0.5">{f.label}</dd>
-              <dd className="text-xs text-steel/80 mt-1 leading-snug">{f.detail}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      {/* The two ways in (owner, 2026-10-30), with some presence: a big gold 2
-          on navy, then the two choices side by side. */}
-      <div className="bg-navy text-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 grid gap-5 md:grid-cols-[auto_1fr] md:items-center">
-          <div className="flex items-center gap-4">
-            <span aria-hidden="true" className="brand-heading text-gold! text-[88px] sm:text-[104px] leading-[0.8]">2</span>
-            <p className="brand-heading text-white! text-2xl sm:text-3xl leading-[0.95]">
-              Ways
-              <br />
-              to Start
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border-2 border-gold bg-white/5 px-4 py-3">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-gold">You&rsquo;re here</p>
-              <p className="brand-heading text-white! text-lg leading-tight mt-0.5">Build From Scratch</p>
-              <p className="text-sm text-white/75 mt-1">Pick the van, then every piece: bed, shower, living room, kitchen and upgrades.</p>
-            </div>
-            <Link
-              href="/packages"
-              className="group rounded-lg border-2 border-white/20 bg-white/5 px-4 py-3 hover:border-gold hover:bg-white/10 transition-colors"
-            >
-              <p className="text-[11px] font-bold uppercase tracking-widest text-sky">Or</p>
-              <p className="brand-heading text-white! text-lg leading-tight mt-0.5">
-                Start From a Package <span className="text-gold transition-transform inline-block group-hover:translate-x-1">→</span>
-              </p>
-              <p className="text-sm text-white/75 mt-1">Four pre-priced builds. Keep one as it is, or change anything you like.</p>
-            </Link>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/**
- * Persistent context strip. Keeps three facts on screen at all times: whose
- * build this is, which van it is on, and which layout.
- */
-function VanContextBar({
-  planName,
-  buildCode,
-  surname,
-  van,
-}: {
-  planName?: string;
-  /** A modular van's code, the line the team quotes on a call. */
-  buildCode?: string;
-  surname: string;
-  van?: VanLength;
-}) {
-  return (
-    <div className="bg-white border-b border-line">
-      {/*
-        The van overhangs a navy shelf that belongs to this bar rather than to
-        the hero above it. Flush under the hero it reads as one header, and the
-        overlap survives the bar going sticky instead of clipping at the
-        viewport edge.
-      */}
-      <div className="bg-white h-[29px] sm:h-[37px]" />
-      {/* On a phone a long build code takes its own line under the van, rather
-          than squeezing the build's name to nothing (owner, 2026-10-27). */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex items-center gap-3 min-w-0">
-          {/*
-            Twice the old render. The box holds the lower two thirds and the
-            image, bottom-anchored, spills its top third onto the shelf.
-          */}
-          {/* The exact van the buyer picked, the same render as the van step. */}
-          <div className="relative w-[132px] sm:w-[168px] h-[59px] sm:h-[75px] shrink-0">
-            <Image
-              key={van?.id ?? "default"}
-              src={van?.image || "/sprinter.webp"}
-              alt={van ? vanLabel(van) : "Mercedes-Benz Sprinter"}
-              width={168}
-              height={107}
-              sizes="168px"
-              className="absolute bottom-0 left-0 w-full h-auto"
-              priority
-            />
-          </div>
-          <div className="min-w-0">
-            <p className="brand-heading text-lg sm:text-2xl leading-tight truncate">
-              {surname ? `${surname} Build` : "Your Build"}
-            </p>
-            <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-steel">
-              Building on
-            </p>
-            <p className="text-sm sm:text-base font-bold text-navy leading-tight truncate">
-              {van ? vanLabel(van) : "Mercedes-Benz Sprinter"}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex gap-6 min-w-0 w-full sm:w-auto sm:shrink-0">
-          {buildCode && (
-            <div className="sm:text-right min-w-0 sm:max-w-[45vw]">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-steel">Build Code</p>
-              <p className="font-mono text-xs sm:text-sm text-navy leading-tight break-all">{buildCode}</p>
-            </div>
-          )}
-          {planName && (
-            <div className="text-right min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-steel">
-                Floor Plan
-              </p>
-              <p className="brand-heading text-base sm:text-xl leading-tight truncate">
-                {planName}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const AUTOCOMPLETE: Record<keyof Customer, string> = {
   firstName: "given-name",
@@ -768,328 +489,8 @@ const AUTOCOMPLETE: Record<keyof Customer, string> = {
   phone: "tel",
 };
 
-/**
- * The details form, which sits after the van choice rather than before it.
- *
- * It names the van they just picked. The point of asking second is that the
- * reader has already committed to something, and the copy only collects on
- * that if it says so out loud.
- */
-function StepIntro({
-  customer,
-  vanLengthName,
-  onChange,
-  onContinue,
-}: {
-  customer: Customer;
-  vanLengthName?: string;
-  onChange: (c: Customer) => void;
-  onContinue: () => void;
-}) {
-  const ready = isValidCustomer(customer);
 
-  const field = (
-    key: keyof Customer,
-    label: string,
-    type = "text",
-    placeholder = "",
-  ) => (
-    <div>
-      <label
-        htmlFor={key}
-        className="block text-xs font-bold uppercase tracking-widest text-steel mb-1"
-      >
-        {label}
-      </label>
-      <input
-        id={key}
-        type={type}
-        value={customer[key]}
-        placeholder={placeholder}
-        autoComplete={AUTOCOMPLETE[key]}
-        onChange={(e) => onChange({ ...customer, [key]: e.target.value })}
-        className="w-full rounded-md border border-black/15 bg-white px-4 py-3 text-charcoal outline-none focus:border-sky focus:ring-2 focus:ring-sky/30"
-      />
-    </div>
-  );
 
-  return (
-    <section className="max-w-xl mx-auto">
-      <div className="text-center mb-8">
-        <p className="text-xs font-bold uppercase tracking-widest text-sky">
-          {vanLengthName ? `${vanLengthName} · Reserved for you` : "Let\u2019s get started"}
-        </p>
-        <h2 className="brand-heading text-3xl mt-1">Who Are We Building For?</h2>
-        <p className="mt-2 text-steel">
-          Your van is picked. Tell us who it is for and we will keep your Build
-          Sheet as you go, so nothing is lost if you come back to it later.
-        </p>
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ready) onContinue();
-        }}
-        className="bg-white rounded-lg p-6 sm:p-8 space-y-5"
-      >
-        <div className="grid sm:grid-cols-2 gap-5">
-          {field("firstName", "First Name")}
-          {field("lastName", "Last Name")}
-        </div>
-        {field("email", "Email", "email", "where should we send your build sheet?")}
-        {field("phone", "Phone", "tel", "(480) 555-0134")}
-
-        <button
-          type="submit"
-          disabled={!ready}
-          className="w-full px-8 py-4 rounded-full bg-gold text-navy text-sm font-semibold hover:bg-gold-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          Start My Build →
-        </button>
-
-      </form>
-    </section>
-  );
-}
-
-function Stepper({
-  step,
-  onJump,
-  canReach,
-  skips,
-  onStartOver,
-}: {
-  step: number;
-  onJump: (n: number) => void;
-  canReach: (i: number) => boolean;
-  skips: (i: number) => boolean;
-  onStartOver?: () => void;
-}) {
-  const labels = [
-    "Your Van",
-    "Your Info",
-    "Bed",
-    "Driver Side",
-    "Passenger Side",
-    "Extras",
-    "Floor Plan",
-    "Layout",
-    "Equipment",
-    "Upgrades",
-    "Build Sheet",
-  ];
-
-  /* A progress count beats a row of pills on its own: a buyer scanning a
-   * configurator wants to know how much is left, not what the stages are
-   * called. The nudges start where the finish is genuinely in sight, which is
-   * also where people abandon. Nothing before step 6 gets one, because
-   * cheerleading at step 2 is a lie about how far along you are. */
-  // Steps this van skips are neither counted nor shown.
-  const shown = labels.map((label, i) => ({ label, i })).filter(({ i }) => !skips(i));
-  const total = shown.length;
-  const position = shown.findIndex(({ i }) => i === step) + 1;
-  const nudge: Record<number, string> = {
-    [INCLUDED_STEP]: "almost there",
-    [SUMMARY_STEP]: "that\u2019s the whole van",
-  };
-
-  return (
-    <nav
-      aria-label="Build steps"
-      className="bg-white border-b border-line"
-    >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center gap-5">
-        <p className="shrink-0 py-3 leading-tight">
-          <span className="brand-heading block text-base sm:text-lg text-navy whitespace-nowrap">
-            Step {position} of {total}
-          </span>
-          {nudge[step] && (
-            <span className="block text-[11px] font-semibold uppercase tracking-wide text-steel">
-              {nudge[step]}
-            </span>
-          )}
-        </p>
-        <ol className="flex gap-1 overflow-x-auto py-3 text-xs">
-          {shown.map(({ label, i }) => {
-            const isCurrent = i === step;
-            const reachable = i <= INTRO_STEP || canReach(i);
-            return (
-              <li key={label} className="shrink-0">
-                <button
-                  onClick={() => reachable && onJump(i)}
-                  disabled={!reachable}
-                  aria-current={isCurrent ? "step" : undefined}
-                  className={`px-3 py-1.5 rounded-full whitespace-nowrap font-medium transition-colors ${
-                    isCurrent
-                      ? "bg-navy text-white"
-                      : reachable
-                        ? "text-steel hover:bg-offwhite"
-                        : "text-black/25 cursor-not-allowed"
-                  }`}
-                >
-                  {label}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        {onStartOver && (
-          <button
-            onClick={onStartOver}
-            className="ml-auto shrink-0 py-1.5 text-xs font-medium text-steel underline underline-offset-2 hover:text-navy"
-          >
-            Start over
-          </button>
-        )}
-      </div>
-    </nav>
-  );
-}
-
-/**
- * Step one: which van. The render on the left; on the right the three makes,
- * and the chosen make opens to its lengths, each with its van price (owner,
- * 2026-10-30). Opening a make picks nothing: the buyer picks the length.
- *
- * Choosing sets the van; Continue advances. Those are deliberately separate,
- * so a buyer can click between vans and watch the render change.
- */
-function StepVanLength({
-  selectedId,
-  selected,
-  possessive,
-  onChoose,
-  onToggle,
-  onContinue,
-}: {
-  selectedId: string | null;
-  selected: string[];
-  possessive: string;
-  onChoose: (id: string) => void;
-  onToggle: (id: string) => void;
-  onContinue: () => void;
-}) {
-  const catalog = useCatalog();
-  const vanLengths = catalog.vanLengths.filter((v) => PHASE1_VANS.includes(v.id));
-  const active = getVanLength(catalog, selectedId ?? "") ?? vanLengths[0];
-  const chosenMake = selectedId ? getVanLength(catalog, selectedId)?.make : undefined;
-  const [openMake, setOpenMake] = useState(chosenMake ?? vanLengths[0]?.make);
-  /* Testers found the wizard hard to start (owner, 2026-12-16): a hand-drawn
-   * note points at the van card until the buyer's first click in it. */
-  const [hint, setHint] = useState(false);
-  useEffect(() => setHint(!localStorage.getItem(HINT_KEY)), []);
-  const firstMove = () => {
-    if (!hint) return;
-    setHint(false);
-    localStorage.setItem(HINT_KEY, "1");
-  };
-
-  return (
-    <section>
-      <StepHeading
-        eyebrow={possessive}
-        title="Choose Your Van"
-        blurb="We build on the Mercedes-Benz Sprinter 170, high roof. Pick the length, then 2WD or AWD."
-      />
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-        {/* One stage, the chosen van's render. Makes without renders yet show
-            their name instead of borrowing another maker's van. */}
-        <div className="relative w-full aspect-[903/576] bg-offwhite rounded-lg overflow-hidden lg:sticky lg:top-44">
-          {vanLengths.filter((v) => v.image).map((v) => (
-            <Image
-              key={v.id}
-              src={v.image}
-              alt={vanLabel(v)}
-              fill
-              priority={v.id === active?.id}
-              sizes="(max-width: 1024px) 100vw, 680px"
-              /* Inline rather than a Tailwind opacity utility: next/image writes
-               * its own style attribute for `fill`, and that inline style wins
-               * over the class, so the wrong van stayed visible. */
-              style={{ opacity: v.id === active?.id ? 1 : 0 }}
-              className="object-contain transition-opacity duration-500"
-            />
-          ))}
-          {active && !active.image && (
-            <div className="absolute inset-0 grid place-items-center text-center px-6">
-              <p className="brand-heading text-2xl sm:text-3xl text-navy">{vanLabel(active)}</p>
-            </div>
-          )}
-        </div>
-
-        <div className="relative space-y-3" onClickCapture={firstMove}>
-          {hint && <MarkerHint floating lines={["Start here!", "Select your van."]} />}
-          {VAN_MAKES.map((make) => {
-            const vans = vanLengths.filter((v) => v.make === make.id);
-            if (vans.length === 0) return null;
-            const open = (openMake ?? chosenMake) === make.id;
-            const from = Math.min(...vans.map((v) => v.vanPrice));
-            return (
-              <div
-                key={make.id}
-                className={`bg-white rounded-lg border-2 transition-colors ${open ? "border-gold shadow-lg" : "border-black/10 hover:border-sky/40"}`}
-              >
-                <button
-                  onClick={() => setOpenMake(make.id)}
-                  aria-expanded={open}
-                  className="w-full text-left px-5 py-4 flex items-baseline justify-between gap-3"
-                >
-                  <span className="brand-heading text-lg text-navy">{make.name}</span>
-                  <span className="text-sm text-steel whitespace-nowrap">from {formatPrice(from)}</span>
-                </button>
-                {open && (
-                  <div role="radiogroup" aria-label={`${make.name} lengths`} className="grid gap-2 px-3 pb-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                    {vans.map((v) => {
-                      const isSelected = v.id === selectedId;
-                      return (
-                        <button
-                          key={v.id}
-                          role="radio"
-                          aria-checked={isSelected}
-                          onClick={() => onChoose(v.id)}
-                          className={`text-left rounded-md p-3 border transition-colors ${
-                            isSelected ? "border-navy bg-offwhite" : "border-line hover:border-steel/50"
-                          }`}
-                        >
-                          <p className="text-lg font-extrabold text-navy leading-none">
-                            {v.wheelbase}&quot;
-                            <span className="ml-1.5 text-[10px] font-bold uppercase tracking-widest text-steel">
-                              {v.extended ? "extended" : "wheelbase"}
-                            </span>
-                          </p>
-                          <p className="brand-heading text-sm mt-1.5">{v.name}</p>
-                          <p className="mt-0.5 text-xs text-steel leading-snug">{v.tagline}</p>
-                          <p className="mt-2 text-sm font-semibold text-navy">{formatPrice(v.vanPrice)}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                {open && chosenMake === make.id && (
-                  <FactoryOptions van={getVanLength(catalog, selectedId ?? "")} selected={selected} onToggle={onToggle} />
-                )}
-              </div>
-            );
-          })}
-
-          <p className="pt-1 text-xs text-steel">{VAN_NOTE}</p>
-
-          <div className="flex justify-end">
-            <button
-              onClick={onContinue}
-              disabled={!selectedId}
-              className="px-8 py-3 rounded-full bg-gold text-navy text-sm font-semibold hover:bg-gold-deep transition-colors disabled:opacity-40"
-            >
-              Continue →
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 /**
  * Hand holding (owner, 2026-12-16): each step points at its first choice,
@@ -1177,44 +578,6 @@ const PHASE1_VANS = ["sprinter-170"];
 /* The factory's own drive choice: picking it is the AWD, not picking it 2WD. */
 const DRIVETRAIN = new Set(["VO01", "VO02"]);
 
-/**
- * The maker's options under the chosen van (owner, 2026-11-02): 2WD or AWD.
- * Phase 1 (owner, 2026-12-14) offers only that; the factory extras stay on
- * the Chassis tab for later.
- * They are the workbook's van options, so selecting one is toggleOption()
- * like any upgrade and a change of make drops them.
- */
-function FactoryOptions({ van, selected, onToggle }: { van?: VanLength; selected: string[]; onToggle: (id: string) => void }) {
-  const catalog = useCatalog();
-  const awd = catalog.options.find((o) => DRIVETRAIN.has(o.id) && fitsVan(o, van));
-  if (!van || !awd) return null;
-  /* AWD pulls in what Mercedes sells it with (the High Output engine), so
-   * the price shown is the whole step up. */
-  const awdPrice = awd.price + (awd.requires ?? []).reduce((sum, id) => sum + (getOption(catalog, id)?.price ?? 0), 0);
-  const pill = (on: boolean) =>
-    `flex items-baseline justify-between gap-3 rounded-md px-3 py-2 border text-left text-sm transition-colors ${
-      on ? "border-navy bg-offwhite" : "border-line hover:border-steel/50"
-    }`;
-  return (
-    <div className="px-3 pb-4">
-      <p className="text-[10px] font-bold uppercase tracking-widest text-steel mb-1.5">Drivetrain</p>
-      <div role="radiogroup" aria-label="Drivetrain" className="grid grid-cols-2 gap-2">
-        {[false, true].map((on) => {
-          const checked = selected.includes(awd.id) === on;
-          return (
-            <button key={String(on)} role="radio" aria-checked={checked} onClick={() => !checked && onToggle(awd.id)} className={pill(checked)}>
-              <span className="font-semibold text-navy">{on ? "AWD" : "2WD"}</span>
-              <span className="text-steel">{on ? `+${formatPrice(awdPrice)}` : "+$0"}</span>
-            </button>
-          );
-        })}
-      </div>
-      {(awd.requires?.length ?? 0) > 0 && (
-        <p className="mt-1.5 text-xs text-steel">AWD includes the High Output engine Mercedes requires with it.</p>
-      )}
-    </div>
-  );
-}
 
 /* The slice of model-viewer's element API the modular steps drive. */
 type LineupViewerElement = HTMLElement & {
@@ -1635,7 +998,7 @@ function LineupStage({
       </model-viewer>
       {/* The page's hints sit under the stage, out of sight in full screen. */}
       {(big || fill) && (
-        <div className={`pointer-events-none absolute inset-x-0 bottom-4 justify-center px-4 ${fill && !big ? "hidden sm:flex" : "flex"}`}>
+        <div className={`pointer-events-none absolute inset-x-0 bottom-4 justify-center px-4 short:hidden ${fill && !big ? "hidden sm:flex" : "flex"}`}>
           <ViewerLegend className="rounded-full bg-white/90 px-5 py-2 shadow ring-1 ring-line" />
         </div>
       )}
@@ -2662,30 +2025,6 @@ function StepOptions({
   );
 }
 
-/**
- * Everything that ships in the build, grouped by system, one card each. Phase
- * 1 has no upgrades, so this is the whole van: a card opens the drawer with
- * the brand, model, what it is and why it is there.
- */
-function IncludedNav({ vanLengthId }: { floorPlanId: string; vanLengthId: string | null }) {
-  const catalog = useCatalog();
-  return (
-    <nav aria-label="Categories" className="bg-white/95 backdrop-blur border-b border-black/10">
-      <ul className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex gap-1 overflow-x-auto text-xs">
-        {equipmentSections(catalog, vanLengthId).map((c) => (
-          <li key={c} className="shrink-0">
-            <a
-              href={`#${anchorOf(c)}`}
-              className="block px-3 py-1.5 rounded-full whitespace-nowrap font-semibold uppercase tracking-wide text-steel hover:bg-offwhite"
-            >
-              {SECTION_LABEL[c] ?? c}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
 
 /**
  * The base options, from the master pricing workbook (owner, 2026-10-30): the
@@ -2739,236 +2078,7 @@ function equipmentItems(catalog: Catalog, vanLengthId: string | null): Option[] 
   return items;
 }
 
-function StepIncluded({
-  vanLengthId,
-  selected,
-  onToggle,
-}: {
-  vanLengthId: string | null;
-  selected: string[];
-  onToggle: (id: string) => void;
-}) {
-  const catalog = useCatalog();
-  const [expanded, setExpanded] = useState<Option | null>(null);
-  const items = equipmentItems(catalog, vanLengthId);
-  const van = getVanLength(catalog, vanLengthId ?? "");
-  const total = catalog.pricing.base[van?.size === "short" ? "short" : "long"];
-  const upgrades = upgradesFor(catalog, vanLengthId);
-  const sections = equipmentSections(catalog, vanLengthId);
-  const { hintAt, passed } = useStepHints();
 
-  return (
-    <section>
-      <StepHeading
-        eyebrow="Equipment"
-        title="Equipment"
-        blurb={`Each section starts with what comes in every Papago van at +$0 (${formatPrice(total)} of the price in all), then the upgrades you can add. Tap a photo for the details; the total updates as you go. Where an upgrade replaces something, the price is the difference.`}
-      />
-      {hintAt("equipment", 0) && (
-        <div className="-mb-10 mt-2">
-          <MarkerHint lines={["Choose any upgrades.", "Many items are included", "in your standard build."]} />
-        </div>
-      )}
-      {sections.map((c) => (
-        <section key={c} id={anchorOf(c)} className="scroll-mt-[260px] pt-6">
-          <h2 className="brand-heading text-xl text-navy border-b border-black/10 pb-2 mb-4">{SECTION_LABEL[c] ?? c}</h2>
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {items.filter((o) => o.categoryId === c).map((o) => (
-              <OptionCard key={o.id} option={o} state="included" selected={[]} onToggle={() => {}} onExpand={setExpanded} />
-            ))}
-            {upgrades.filter((o) => sectionOf(o) === c).map((o) => (
-              <OptionCard key={o.id} option={o} state="choosable" selected={selected} onToggle={(id) => { onToggle(id); passed("equipment", 0); }} onExpand={setExpanded} />
-            ))}
-          </div>
-        </section>
-      ))}
-      {expanded && <Lightbox option={expanded} onClose={() => setExpanded(null)} />}
-    </section>
-  );
-}
-
-function StepSummary({
-  build,
-  breakdown,
-  customer,
-  possessive,
-  firstName,
-}: {
-  build: BuildState;
-  breakdown: ReturnType<typeof priceBuild>;
-  customer: Customer;
-  possessive: string;
-  firstName: string;
-}) {
-  const catalog = useCatalog();
-  const plan = getFloorPlan(catalog, build.floorPlanId!);
-  /* A modular van has no floor plan of its own; the plan behind it only
-   * carries the conversion price. */
-  const planName = build.layout ? "Custom Layout" : plan?.name;
-  const van = build.vanLengthId ? getVanLength(catalog, build.vanLengthId) : undefined;
-  // Base options still in force: an upgrade that replaces one takes its place.
-  const replaced = new Set(build.selected.map((id) => getOption(catalog, id)?.replaces).filter(Boolean));
-  const base = baseItemsFor(catalog, build.vanLengthId).filter((b) => !replaced.has(b.code));
-  const [pdfState, setPdfState] = useState<"idle" | "working" | "error">("idle");
-  const { hintAt, passed } = useStepHints();
-
-  async function downloadBuildSheet() {
-    setPdfState("working");
-    try {
-      const response = await fetch("/api/build-sheet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ b: encodeBuild(build), ...customer }),
-      });
-      if (!response.ok) throw new Error(await response.text());
-
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download =
-        response.headers
-          .get("Content-Disposition")
-          ?.match(/filename="(.+)"/)?.[1] ?? "Papago-Build-Sheet.pdf";
-      link.click();
-      URL.revokeObjectURL(url);
-      setPdfState("idle");
-    } catch {
-      setPdfState("error");
-    }
-  }
-
-  return (
-    <section>
-      <StepHeading
-        eyebrow={firstName ? `Almost done, ${firstName}` : "Almost done"}
-        title={`${possessive} Sheet`}
-        blurb="Review your van below. The total is the full conversion plus an average price for the van."
-      />
-
-      <div className="bg-white rounded-lg p-6 sm:p-8">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-black/10">
-          <div>
-            <h3 className="brand-heading text-2xl">{planName}</h3>
-            <p className="text-sm text-steel">
-              {van ? vanLabel(van) : ""}
-              {build.layout ? <span className="font-mono"> · {fullCode(build.layout, catalog.pricing.vans[build.vanLengthId ?? ""]?.code)}</span> : null}
-            </p>
-          </div>
-        </div>
-
-        {build.layout && (
-          <SummaryGroup title="Your Layout">
-            {layoutLines(build.layout).map(({ label, piece }) => (
-              <div key={piece.code} className="flex justify-between gap-4 py-1.5 text-sm">
-                <span>
-                  {label}: <span className="font-semibold">{piece.name}</span>
-                </span>
-                <span className="text-xs text-steel whitespace-nowrap">
-                  {piecePrice(catalog.pricing.layout, piece.code) > 0 ? `+${formatPrice(piecePrice(catalog.pricing.layout, piece.code))}` : "+$0"}
-                  <span className="ml-2 font-mono">{piece.code}</span>
-                </span>
-              </div>
-            ))}
-          </SummaryGroup>
-        )}
-
-        <LineItem label={van ? `${vanLabel(van)} (average price)` : "Van"} price={breakdown.vanPrice} />
-        <LineItem label={`${planName} conversion`} price={breakdown.base + breakdown.lengthDelta} />
-        {breakdown.layout > 0 && <LineItem label="Layout choices" price={breakdown.layout} />}
-
-        {breakdown.upgrades.length > 0 && (
-          <SummaryGroup title="Upgrades">
-            {breakdown.upgrades.map(({ option, price }) => (
-              <LineItem key={option.id} label={option.name} price={price} />
-            ))}
-          </SummaryGroup>
-        )}
-
-        {breakdown.colors.length > 0 && (
-          <SummaryGroup title="Finishes">
-            {breakdown.colors.map((c) => (
-              <LineItem
-                key={c.group}
-                label={`${c.group}: ${c.choice}`}
-                price={c.price}
-              />
-            ))}
-          </SummaryGroup>
-        )}
-
-        {breakdown.addons.length > 0 && (
-          <SummaryGroup title="Add-ons">
-            {breakdown.addons.map(({ option, price }) => (
-              <LineItem key={option.id} label={option.name} price={price} />
-            ))}
-          </SummaryGroup>
-        )}
-
-        <div className="mt-6 pt-4 border-t-2 border-navy flex items-baseline justify-between">
-          <span className="brand-heading text-lg">Estimated Build Total</span>
-          <span className="text-3xl font-extrabold text-navy">
-            {formatPrice(breakdown.total)}
-          </span>
-        </div>
-        <p className="mt-2 text-xs text-steel">
-          {VAN_NOTE} Final pricing is confirmed after a build consultation.
-        </p>
-
-        {hintAt("sheet", 0) && (
-          <div className="mt-6 -mb-6">
-            <MarkerHint lines={["Confirm all of your selections,", "then download your", "build sheet and save!"]} />
-          </div>
-        )}
-        <div className="mt-8 p-6 rounded-lg bg-cream text-center">
-          <p className="brand-heading text-lg">Download Your Build Sheet</p>
-          <p className="mt-1 text-sm text-steel">
-            An itemized PDF of this exact configuration, every system spelled
-            out, ready to bring to a build consultation.
-          </p>
-          <button
-            onClick={() => { passed("sheet", 0); downloadBuildSheet(); }}
-            disabled={pdfState === "working"}
-            className="mt-4 px-8 py-3 rounded-full bg-gold text-navy text-sm font-semibold hover:brightness-95 disabled:opacity-60 disabled:cursor-wait transition"
-          >
-            {pdfState === "working"
-              ? "Building your sheet…"
-              : "Get My Build Sheet (PDF)"}
-          </button>
-          {pdfState === "error" && (
-            <p className="mt-3 text-sm text-red-700">
-              That did not download. Try once more, or call (480) 761-7175.
-            </p>
-          )}
-        </div>
-        {/* Everything the price buys: the base options from the workbook, by
-            category, less any an upgrade replaces (owner, 2026-10-30). */}
-        <div className="mt-8">
-          <h3 className="brand-heading text-xl">Base Options In Every Van</h3>
-          <p className="mt-1 text-sm text-steel">Every item below comes in the price, {base.length} in all.</p>
-          {[...new Set(base.map((b) => b.category))].map((c) => (
-            <div key={c} className="mt-6">
-              <h4 className="text-xs font-bold uppercase tracking-widest text-navy border-b border-black/10 pb-1.5">{c}</h4>
-              <ul className="mt-2 divide-y divide-black/5">
-                {base.filter((b) => b.category === c).map((b) => (
-                  <li key={b.code} className="py-2 flex justify-between gap-4 text-sm">
-                    <span className="font-semibold text-charcoal">
-                      {b.qty > 1 ? `${b.qty}x ` : ""}
-                      {b.name}
-                      {(b.manufacturer || b.model) && <span className="font-normal text-steel"> &middot; {[b.manufacturer, b.model].filter(Boolean).join(" ")}</span>}
-                    </span>
-                    <span className="text-xs text-steel shrink-0">+$0</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-
-      </div>
-    </section>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Shared pieces
@@ -3311,88 +2421,7 @@ export function Lightbox({
   );
 }
 
-function SummaryGroup({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="mt-5">
-      <h4 className="text-xs font-bold uppercase tracking-widest text-steel mb-1">
-        {title}
-      </h4>
-      {children}
-    </div>
-  );
-}
 
-function LineItem({ label, price }: { label: string; price: number }) {
-  return (
-    <div className="flex justify-between gap-4 py-1.5 text-sm border-b border-black/5">
-      <span className="text-charcoal">{label}</span>
-      <span className="text-steel whitespace-nowrap">{formatPrice(price)}</span>
-    </div>
-  );
-}
-
-function SummaryBar({
-  breakdown,
-  planName,
-  vanLengthId,
-  onGetBuildSheet,
-  canFinish,
-  atSummary,
-}: {
-  breakdown: ReturnType<typeof priceBuild>;
-  planName?: string;
-  vanLengthId: string | null;
-  onGetBuildSheet: () => void;
-  canFinish: boolean;
-  atSummary: boolean;
-}) {
-  const catalog = useCatalog();
-  // Shows from the moment a van is picked.
-  if (!planName) return null;
-
-  /* The sum, spelled out (owner, 2026-10-30): van + base options [+ the
-   * buyer's choices] = total. The base options are in every van, so they
-   * show from the van step on, even before a floor plan is picked. */
-  const size = getVanLength(catalog, vanLengthId ?? "")?.size === "short" ? "short" : "long";
-  const base = breakdown.base > 0 ? breakdown.base + breakdown.lengthDelta : catalog.pricing.base[size];
-  const choices = breakdown.base > 0 ? breakdown.total - breakdown.vanPrice - breakdown.base - breakdown.lengthDelta : 0;
-  const total = breakdown.vanPrice + base + choices;
-  const parts = [
-    `Van ${formatPrice(breakdown.vanPrice)}`,
-    `Base options ${formatPrice(base)}`,
-    ...(choices > 0 ? [`Your choices ${formatPrice(choices)}`] : []),
-  ];
-
-  return (
-    <div className="fixed bottom-0 inset-x-0 z-30 bg-navy text-white shadow-[0_-4px_20px_rgba(0,0,0,0.25)]">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-widest text-white/60 truncate">{planName}</p>
-          <p className="leading-tight">
-            <span className="hidden sm:inline text-sm text-white/80">{parts.join(" + ")} = </span>
-            <span className="text-2xl font-extrabold">{formatPrice(total)}</span>
-            <span className="ml-2 text-[11px] font-semibold uppercase tracking-widest text-gold align-middle">Total</span>
-          </p>
-        </div>
-        {!atSummary && (
-          <button
-            onClick={onGetBuildSheet}
-            disabled={!canFinish}
-            className="shrink-0 px-5 sm:px-7 py-3 rounded-full bg-gold text-navy text-xs sm:text-sm font-semibold hover:bg-gold-deep transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            Get Build Sheet
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
 
 /* ------------------------------------------------------------------------ */
 /* The designer (owner, 2026-12-21, from the reviewed /preview sample): the 3D
@@ -3401,7 +2430,7 @@ function SummaryBar({
  * that is open is the wizard's step, so the camera, the URL and the gating
  * work as they did. The total and Continue sit at the foot. Full screen takes
  * the sidebar with it, so there is nothing separate to edit the build there. */
-type DesignRow = { code: string; name: string; price: number | "included"; thumb?: string; details?: () => void };
+type DesignRow = { code: string; name: string; price: number | "included"; priceText?: string; thumb?: string; details?: () => void };
 type DesignSub = {
   label: string;
   rows: DesignRow[];
@@ -3410,10 +2439,12 @@ type DesignSub = {
   onPick?: (code: string) => void;
   note?: string;
   hint?: { seq: string; i: number; lines: string[] };
+  /** In place of rows: a form, or the Build Sheet's figures. */
+  content?: React.ReactNode;
+  /** Starts folded, for a long list nobody needs open (what every van includes). */
+  closed?: boolean;
 };
 type DesignSection = { key: string; step?: number; label: string; summary: string; subs: DesignSub[] };
-
-const DESIGN_STEPS = [BED_STEP, DRIVER_STEP, PASSENGER_STEP, EXTRAS_STEP, INCLUDED_STEP];
 
 function StepDesigner({
   step,
@@ -3426,8 +2457,12 @@ function StepDesigner({
   onLayout,
   possessive,
   buildCode,
-  total,
-  onSheet,
+  breakdown,
+  customer,
+  setCustomer,
+  onChooseVan,
+  onVanDone,
+  onDetailsDone,
   onStartOver,
 }: {
   step: number;
@@ -3440,11 +2475,18 @@ function StepDesigner({
   onLayout: (change: (l: Layout) => Layout) => void;
   possessive: string;
   buildCode: string;
-  total: number;
-  onSheet: () => void;
+  breakdown: ReturnType<typeof priceBuild>;
+  customer: Customer;
+  setCustomer: (c: Customer) => void;
+  onChooseVan: (id: string) => void;
+  /** Leaving Your Van: past the details when they are already on file. */
+  onVanDone: () => void;
+  /** Leaving Your Info: sends the lead once, then on. */
+  onDetailsDone: () => void;
   onStartOver: () => void;
 }) {
   const catalog = useCatalog();
+  const total = breakdown.total;
   const { hintAt, passed } = useStepHints();
   const [detail, setDetail] = useState<Option | null>(null);
   const price = (code: string) => piecePrice(catalog.pricing.layout, code);
@@ -3457,7 +2499,8 @@ function StepDesigner({
   const named = (code?: string) => (code ? (getPiece(code)?.name ?? code) : "Not chosen");
 
   const van = getVanLength(catalog, build.vanLengthId ?? "");
-  const awd = catalog.options.find((o) => DRIVETRAIN.has(o.id) && fitsVan(o, van));
+  // No van, no drivetrain question yet.
+  const awd = van && catalog.options.find((o) => DRIVETRAIN.has(o.id) && fitsVan(o, van));
   const awdPrice = awd ? awd.price + (awd.requires ?? []).reduce((sum, id) => sum + (getOption(catalog, id)?.price ?? 0), 0) : 0;
   const hasAwd = !!awd && build.selected.includes(awd.id);
   const items = equipmentItems(catalog, build.vanLengthId);
@@ -3469,14 +2512,19 @@ function StepDesigner({
   const sections: DesignSection[] = [
     {
       key: "van",
+      step: LENGTH_STEP,
       label: "Your Van",
-      summary: `${van ? vanLabel(van) : "Sprinter"}, ${hasAwd ? "AWD" : "2WD"}`,
+      summary: van ? `${vanLabel(van)}, ${hasAwd ? "AWD" : "2WD"}` : "Not chosen",
       subs: [
         {
           label: "Van",
-          rows: catalog.vanLengths.filter((v) => PHASE1_VANS.includes(v.id)).map((v) => ({ code: v.id, name: vanLabel(v), price: "included" as const })),
+          rows: catalog.vanLengths
+            .filter((v) => PHASE1_VANS.includes(v.id))
+            .map((v) => ({ code: v.id, name: `${vanLabel(v)}, high roof`, price: v.vanPrice, priceText: formatPrice(v.vanPrice) })),
           selected: [build.vanLengthId ?? ""],
+          onPick: (id: string) => { onChooseVan(id); passed("van", 0); },
           note: VAN_NOTE,
+          hint: { seq: "van", i: 0, lines: ["Start here!", "Select your van."] },
         },
         ...(awd
           ? [{
@@ -3489,6 +2537,31 @@ function StepDesigner({
               onPick: (c: string) => (c === awd.id) !== hasAwd && toggle(awd.id),
             }]
           : []),
+        {
+          label: "Or Start From a Package",
+          rows: [],
+          selected: [],
+          content: (
+            <Link href="/packages" className="block px-3 pb-3 text-sm text-steel hover:text-navy">
+              Four pre-priced builds. Keep one as it is, or change anything you like.{" "}
+              <span className="font-semibold text-navy underline decoration-gold decoration-2 underline-offset-4">See the packages &rarr;</span>
+            </Link>
+          ),
+        },
+      ],
+    },
+    {
+      key: "info",
+      step: INTRO_STEP,
+      label: "Your Info",
+      summary: isValidCustomer(customer) ? `${customer.firstName} ${customer.lastName}`.trim() : "Not given yet",
+      subs: [
+        {
+          label: "Who Are We Building For?",
+          rows: [],
+          selected: [],
+          content: <DetailsForm customer={customer} onChange={setCustomer} onSubmit={() => isValidCustomer(customer) && onDetailsDone()} />,
+        },
       ],
     },
     {
@@ -3555,6 +2628,29 @@ function StepDesigner({
         hint: n === 0 ? { seq: "equipment", i: 0, lines: ["Choose any upgrades.", "Many items are included", "in your standard build."] } : undefined,
       })),
     },
+    {
+      key: "sheet",
+      step: SUMMARY_STEP,
+      label: "Build Sheet",
+      summary: "Review and download",
+      subs: [
+        { label: "Your Price", rows: [], selected: [], content: <SheetFigures breakdown={breakdown} van={van} />, hint: { seq: "sheet", i: 0, lines: ["Confirm your selections,", "then download your", "build sheet and save!"] } },
+        {
+          label: "Your Layout",
+          rows: layoutLines(build.layout).map(({ label, piece }) => ({ code: piece.code, name: `${label}: ${piece.name}`, price: "included" as const, priceText: `+${formatPrice(price(piece.code))}` })),
+          selected: [],
+          multi: true,
+        },
+        {
+          label: "Included in Every Van",
+          closed: true,
+          rows: baseItemsFor(catalog, build.vanLengthId)
+            .filter((b) => !build.selected.some((id) => getOption(catalog, id)?.replaces === b.code))
+            .map((b) => ({ code: b.code, name: `${b.qty > 1 ? `${b.qty}x ` : ""}${b.name}`, price: "included" as const })),
+          selected: [],
+        },
+      ],
+    },
   ];
 
   /* The open section follows the step; Your Van has no step of its own. */
@@ -3573,17 +2669,49 @@ function StepDesigner({
     if (x.step === undefined) return setOpen(x.key);
     if (canReach(x.step)) goTo(x.step);
   }
+  const [pdf, setPdf] = useState<"idle" | "working" | "error">("idle");
+  /* The phone sheet's height: pulled up by hand, and up by itself for the form and the Build Sheet. */
+  const [tall, setTall] = useState(false);
+  const [tallFor, setTallFor] = useState(open);
+  if (tallFor !== open) {
+    setTallFor(open);
+    setTall(open === "info" || open === "sheet");
+  }
+  /* The PDF, and the Completed lead behind it (the route sends it). */
+  async function download() {
+    passed("sheet", 0);
+    setPdf("working");
+    try {
+      const response = await fetch("/api/build-sheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ b: encodeBuild(build), ...customer }),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = response.headers.get("Content-Disposition")?.match(/filename="(.+)"/)?.[1] ?? "Papago-Build-Sheet.pdf";
+      link.click();
+      URL.revokeObjectURL(url);
+      setPdf("idle");
+    } catch {
+      setPdf("error");
+    }
+  }
   function onContinue() {
-    if (last) return onSheet();
+    if (last) return void download();
+    if (open === "van") return onVanDone();
+    if (open === "info") return onDetailsDone();
     if (next.step !== undefined) goTo(next.step);
     else setOpen(next.key);
   }
   /* Continue waits on the open step's own choices, as Next always did. */
-  const blocked = open !== "van" && !canAdvance;
+  const blocked = !canAdvance || pdf === "working";
 
   /* Phases switched off in the 3D view (owner, 2026-10-26). View only. */
   const [hidden, setHidden] = useState<string[]>([]);
-  const shownStep = Math.min(step, EXTRAS_STEP);
+  const shownStep = Math.min(Math.max(step, BED_STEP), EXTRAS_STEP);
   const codes = stageCodes(layout, shownStep).filter((c) => !hidden.includes(phaseOf(c)));
 
   const frame = useRef<HTMLDivElement>(null);
@@ -3608,12 +2736,12 @@ function StepDesigner({
   }
 
   return (
-    <div ref={frame} className={`${big ? "fixed inset-0 z-[100]" : "relative flex-1 min-h-[34rem]"} overflow-hidden bg-offwhite`}>
+    <div ref={frame} className={`${big ? "fixed inset-0 z-[100]" : "relative flex-1 min-h-[30rem] short:min-h-0"} overflow-hidden bg-offwhite`}>
       {/* The van frames itself in the room left of the sidebar; on a phone, above it. */}
-      <div className="absolute inset-x-0 top-0 bottom-[55%] sm:bottom-0 sm:right-[24.5rem]">
+      <div className="absolute inset-x-0 top-0 bottom-[55%] sm:bottom-0 sm:right-[24.5rem] short:right-[19.5rem]">
         <LineupStage
           key={layout.picks.BD}
-          vanId={build.vanLengthId}
+          vanId={build.vanLengthId ?? PHASE1_VANS[0]}
           bed={layout.picks.BD}
           codes={codes}
           orbit={STAGE_ORBIT[shownStep].replace(/\S+%$/, "100%")}
@@ -3621,7 +2749,16 @@ function StepDesigner({
           big={big}
           onToggleBig={toggleBig}
         />
-        <div role="group" aria-label="Show in the 3D view" className="absolute left-3 top-3 z-10 hidden flex-wrap items-center gap-1.5 text-xs sm:flex">
+        {step < BED_STEP && <BuildFacts />}
+        {/* A phone held upright: turned on its side it gets the desktop layout (owner, 2026-12-21). */}
+        <p className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-navy shadow ring-1 ring-line sm:hidden landscape:hidden">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="7" y="2" width="10" height="16" rx="2" />
+            <path d="M3 14a9 9 0 0 0 9 8M21 10a9 9 0 0 0-6-7" />
+          </svg>
+          Turn your phone sideways for a bigger view
+        </p>
+        <div role="group" aria-label="Show in the 3D view" className={`absolute left-3 top-3 z-10 hidden flex-wrap items-center gap-1.5 text-xs short:hidden ${step < BED_STEP ? "" : "sm:flex"}`}>
           {PHASES.map((phase) => {
             const on = !hidden.includes(phase);
             return (
@@ -3641,10 +2778,19 @@ function StepDesigner({
 
       <aside
         aria-label={possessive}
-        className="absolute inset-x-2 bottom-2 z-10 flex max-h-[54%] flex-col overflow-hidden rounded-2xl bg-navy text-white shadow-2xl sm:inset-x-auto sm:bottom-3 sm:right-3 sm:top-3 sm:max-h-none sm:w-[23rem]"
+        className={`absolute inset-x-2 bottom-2 z-10 flex flex-col overflow-hidden rounded-2xl bg-navy text-white shadow-2xl transition-[max-height] duration-300 sm:inset-x-auto sm:bottom-3 sm:right-3 sm:top-3 sm:max-h-none sm:w-[23rem] short:bottom-2 short:right-2 short:top-2 short:w-[18.5rem] ${tall ? "max-h-[86%]" : "max-h-[54%]"}`}
       >
+        {/* A phone held upright: the sheet pulls up over the van for room, and back down to look. */}
+        <button
+          type="button"
+          onClick={() => setTall((t) => !t)}
+          aria-label={tall ? "Show more of the van" : "Show more of the choices"}
+          className="flex shrink-0 justify-center pb-1 pt-2 sm:hidden"
+        >
+          <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-white/35" />
+        </button>
         {/* On a phone the sheet is short: the build's name and code wait for a wider screen. */}
-        <div className="hidden border-b border-white/10 px-4 py-3 sm:block">
+        <div className="hidden border-b border-white/10 px-4 py-3 sm:block short:hidden">
           <p className="brand-heading text-lg leading-tight" style={{ color: "white" }}>{possessive}</p>
           {buildCode && <p className="mt-0.5 break-all font-mono text-[11px] text-white/60" title="Build Code">{buildCode}</p>}
         </div>
@@ -3661,8 +2807,9 @@ function StepDesigner({
             />
           ))}
         </div>
-        <div className="border-t border-white/10 p-3 sm:p-4">
-          <div className="flex items-center gap-3 sm:block">
+        <div className="border-t border-white/10 p-3 sm:p-4 short:p-2">
+          {pdf === "error" && <p className="mb-2 text-xs text-red-200">That did not download. Try once more, or call (480) 761-7175.</p>}
+          <div className="flex items-center gap-3 sm:block short:flex">
             <p className="sm:flex sm:items-baseline sm:gap-2">
               <span className="brand-heading block text-xl sm:text-2xl" style={{ color: "white" }}>{formatPrice(total)}</span>
               <span className="block text-[11px] text-white/70 sm:text-sm">Est. build total</span>
@@ -3671,16 +2818,18 @@ function StepDesigner({
               type="button"
               onClick={onContinue}
               disabled={blocked}
-              className="flex-1 rounded-full bg-gold px-3 py-3 text-sm font-semibold text-navy hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 sm:mt-3 sm:w-full sm:text-base"
+              className="flex-1 rounded-full bg-gold px-3 py-3 text-sm font-semibold text-navy hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 sm:mt-3 sm:w-full sm:text-base short:mt-0 short:py-2 short:text-sm"
             >
-              {last ? "Get Your Build Sheet" : `Continue to ${next.label}`} &rarr;
+              {last ? (pdf === "working" ? "Building your sheet…" : "Download Build Sheet (PDF)") : <>Continue to {next.label} &rarr;</>}
             </button>
           </div>
-          <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-white/55">
-            <span className="hidden sm:inline">Prices and features may change.</span>
-            <button type="button" onClick={onStartOver} className="underline decoration-white/30 underline-offset-2 hover:text-white">
-              Start over
-            </button>
+          <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-white/55 short:mt-1">
+            <span className="hidden sm:inline short:hidden">Prices and features may change.</span>
+            {build.vanLengthId && (
+              <button type="button" onClick={onStartOver} className="underline decoration-white/30 underline-offset-2 hover:text-white">
+                Start over
+              </button>
+            )}
           </div>
         </div>
       </aside>
@@ -3706,9 +2855,19 @@ function DesignSectionView({
   hintAt: (seq: string, i: number) => boolean;
 }) {
   // Short sections open whole; a long one (Equipment) opens only its first group.
-  const [shut, setShut] = useState<string[]>(() => (section.subs.length > 3 ? section.subs.slice(1).map((x) => x.label) : []));
+  const [shut, setShut] = useState<string[]>(() =>
+    section.subs.filter((x, i) => x.closed || (section.subs.length > 3 && i > 0)).map((x) => x.label),
+  );
+  /* A section that opens scrolls to the top of the sidebar, so Continue
+   * never leaves the buyer looking at the closed ones above it. */
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }, [open]);
   return (
-    <section className={`rounded-xl ${open ? "bg-white/[0.06]" : ""}`}>
+    <section ref={box} className={`scroll-mt-1 rounded-xl ${open ? "bg-white/[0.06]" : ""}`}>
       <button
         type="button"
         onClick={onOpen}
@@ -3734,7 +2893,7 @@ function DesignSectionView({
             const subOpen = !shut.includes(sub.label);
             return (
               <div key={sub.label}>
-                {sub.hint && sub.rows.length > 0 && hintAt(sub.hint.seq, sub.hint.i) && <MarkerHint light follow={sub.hint.i > 0} lines={sub.hint.lines} />}
+                {sub.hint && (sub.rows.length > 0 || sub.content) && hintAt(sub.hint.seq, sub.hint.i) && <MarkerHint light follow={sub.hint.i > 0} lines={sub.hint.lines} />}
                 <div className="rounded-lg bg-white text-navy">
                   <button
                     type="button"
@@ -3747,7 +2906,8 @@ function DesignSectionView({
                       <path d="M6 9l6 6 6-6" />
                     </svg>
                   </button>
-                  {subOpen && (
+                  {subOpen && sub.content}
+                  {subOpen && !sub.content && (
                     <ul role={sub.onPick && !sub.multi ? "radiogroup" : undefined} aria-label={sub.label} className="space-y-1 px-2 pb-2">
                       {sub.rows.length === 0 && <li className="px-1 pb-1 text-xs text-steel">{sub.note}</li>}
                       {sub.rows.map((r) => (
@@ -3785,7 +2945,7 @@ function DesignRowView({ row, sub }: { row: DesignRow; sub: DesignSub }) {
         </span>
       )}
       <span className="flex-1 font-medium leading-tight">{row.name}</span>
-      <span className="shrink-0 text-xs text-steel">{included ? "Included" : `+${formatPrice(row.price as number)}`}</span>
+      <span className="shrink-0 text-xs text-steel">{row.priceText ?? (included ? "Included" : `+${formatPrice(row.price as number)}`)}</span>
     </>
   );
   const cls = `flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left text-sm transition-colors ${on && !included ? "border-gold bg-gold/15" : "border-line"}`;
@@ -3808,5 +2968,84 @@ function DesignRowView({ row, sub }: { row: DesignRow; sub: DesignSub }) {
         </button>
       )}
     </li>
+  );
+}
+
+/** The details form inside Your Info. Enter submits; the sidebar's Continue does too. */
+function DetailsForm({ customer, onChange, onSubmit }: { customer: Customer; onChange: (c: Customer) => void; onSubmit: () => void }) {
+  const field = (key: keyof Customer, label: string, type = "text", placeholder = "") => (
+    <div>
+      <label htmlFor={key} className="mb-1 block text-[11px] font-bold uppercase tracking-widest text-steel">{label}</label>
+      <input
+        id={key}
+        type={type}
+        value={customer[key]}
+        placeholder={placeholder}
+        autoComplete={AUTOCOMPLETE[key]}
+        onChange={(e) => onChange({ ...customer, [key]: e.target.value })}
+        className="w-full rounded-md border border-black/15 bg-white px-3 py-2.5 text-base text-charcoal outline-none focus:border-sky focus:ring-2 focus:ring-sky/30"
+      />
+    </div>
+  );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+      className="space-y-3 px-3 pb-3"
+    >
+      <p className="text-sm text-steel">We keep your Build Sheet as you go, so nothing is lost if you come back to it later.</p>
+      <div className="grid grid-cols-2 gap-3">
+        {field("firstName", "First Name")}
+        {field("lastName", "Last Name")}
+      </div>
+      {field("email", "Email", "email", "where should we send your build sheet?")}
+      {field("phone", "Phone", "tel", "(480) 555-0134")}
+      {/* Enter in any field submits; the visible button is the sidebar's Continue. */}
+      <button type="submit" className="sr-only">Continue</button>
+    </form>
+  );
+}
+
+/** The Build Sheet's figures, as the PDF prints them. */
+function SheetFigures({ breakdown, van }: { breakdown: ReturnType<typeof priceBuild>; van?: VanLength }) {
+  const line = (label: string, price: number, key = label) => (
+    <div key={key} className="flex justify-between gap-3 border-b border-black/5 py-1.5 text-sm">
+      <span>{label}</span>
+      <span className="whitespace-nowrap text-steel">{formatPrice(price)}</span>
+    </div>
+  );
+  return (
+    <div className="px-3 pb-3">
+      {line(van ? `${vanLabel(van)} (average price)` : "Van", breakdown.vanPrice)}
+      {line("Conversion", breakdown.base + breakdown.lengthDelta)}
+      {breakdown.layout > 0 && line("Layout choices", breakdown.layout)}
+      {breakdown.upgrades.map(({ option, price }) => line(option.name, price, option.id))}
+      {breakdown.addons.map(({ option, price }) => line(option.name, price, option.id))}
+      <div className="mt-2 flex items-baseline justify-between border-t-2 border-navy pt-2">
+        <span className="brand-heading text-base">Estimated Total</span>
+        <span className="text-xl font-extrabold">{formatPrice(breakdown.total)}</span>
+      </div>
+      <p className="mt-2 text-[11px] leading-snug text-steel">{VAN_NOTE} Final pricing is confirmed after a build consultation.</p>
+    </div>
+  );
+}
+
+/** What the buyer is starting, over the van on the first two steps. Wide screens only. */
+function BuildFacts() {
+  return (
+    <div className="pointer-events-none absolute left-4 top-4 z-10 hidden max-w-sm rounded-2xl bg-white/90 p-5 shadow ring-1 ring-line backdrop-blur sm:block short:hidden">
+      <h1 className="brand-heading text-3xl leading-none">Build Your Van</h1>
+      <p className="mt-2 text-sm text-steel">A Mercedes-Benz Sprinter 170, built piece by piece in 3D. Your estimated total updates as you go.</p>
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
+        {BUILD_FACTS.map((f) => (
+          <div key={f.value}>
+            <dt className="text-sm font-semibold leading-tight text-navy">{f.value}</dt>
+            <dd className="mt-0.5 text-xs text-steel">{f.label}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
