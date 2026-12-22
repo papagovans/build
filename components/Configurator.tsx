@@ -27,6 +27,7 @@ import {
   toggleExtra,
 } from "@/lib/modules";
 import { UPGRADES_CATEGORY_ID } from "@/lib/upgrades";
+import { type ShellOptions, type ShellView, showShell } from "./van-shell";
 import modelActions from "@/lib/model-actions.json";
 import {
   getFloorPlan,
@@ -652,7 +653,7 @@ const TRAYS = [
   { n: 1, z: -1.637 },
   { n: 2, z: -1.129 },
 ];
-const TRAY_DOT = { x: 0.13, y: 0.21, slide: 1.084, seconds: 2.4 };
+const TRAY_DOT = { x: 0.134, y: 0.21, slide: 1.084, seconds: 2.4 };
 const trayDot = (z: number, out: number) => `${TRAY_DOT.x - TRAY_DOT.slide * out}m ${TRAY_DOT.y}m ${z}m`;
 
 /**
@@ -671,6 +672,7 @@ function LineupStage({
   big = false,
   fill = false,
   paint = {},
+  shell = { view: "interior", rack: false, tires: false },
   onToggleBig,
 }: {
   vanId: string | null;
@@ -680,6 +682,8 @@ function LineupStage({
   /** Each colour group's pick: its colour, whether it is a wood (keeps the
    * model's grain), and the group's first colour, which the grain is drawn as. */
   paint?: Record<string, { hex: string; grain: boolean; ref: string }>;
+  /** The van's exterior around the interior: solid, see-through or off. */
+  shell?: ShellOptions;
   big?: boolean;
   /** Fill the parent edge to edge, as full screen does (the /preview layout). */
   fill?: boolean;
@@ -731,13 +735,23 @@ function LineupStage({
       }
   }, [loaded, paintKey]);
 
-  /* A new step (or panel tab) turns the camera to its side: let go of any
-   * part the view had closed in on. */
+  /* A new step (or panel tab, or exterior view) turns the camera to its side:
+   * let go of any part the view had closed in on. */
+  const { view, rack, tires, paint: vanPaint } = shell;
+  const stageOrbit = view === "exterior" ? SHELL_ORBIT : view === "both" ? orbit.replace(/\S+ \S+$/, SHELL_TILT) : orbit;
+  const stageTarget = view === "interior" ? "auto auto auto" : SHELL_TARGET;
   useEffect(() => {
     flight.current++;
+    const el = viewer.current;
+    if (!el || !loaded) return;
+    el.cameraTarget = stageTarget;
+    if (zoomed.current) el.cameraOrbit = stageOrbit;
     zoomed.current = null;
-    if (viewer.current && loaded) viewer.current.cameraTarget = "auto auto auto";
-  }, [orbit, loaded]);
+  }, [stageOrbit, stageTarget, loaded]);
+  /* If the exterior cannot load, the interior is simply shown on its own. */
+  useEffect(() => {
+    if (viewer.current && loaded) showShell(viewer.current, { view, rack, tires, paint: vanPaint }).catch((e) => console.warn("van exterior:", e));
+  }, [view, rack, tires, vanPaint, loaded]);
 
   /* A dot with something solid between it and the camera (a wall, the
    * Pop-Top) is hidden: model-viewer only hides a dot facing away. A ray
@@ -968,16 +982,16 @@ function LineupStage({
         ref={viewer}
         src={lineupModelFor(vanId, bed)}
         alt="Your van, built up as you choose"
-        camera-orbit={orbit}
+        camera-orbit={stageOrbit}
         /* The scroll wheel zooms (owner, 2026-10-12). The viewer's default
            closest distance is this framing itself, which would block zooming
            in, so allow down to 1.5 m. */
         min-camera-orbit="auto auto 1.5m"
-        max-camera-orbit="auto 88deg 16m"
+        max-camera-orbit={view === "interior" ? "auto 88deg 16m" : "auto 88deg 28m"}
         camera-controls=""
         touch-action="pan-y"
         interaction-prompt="none"
-        shadow-intensity="2.2"
+        shadow-intensity={view === "interior" ? "2.2" : "0"}
         shadow-softness="0.6"
         exposure="1.05"
         environment-image={STUDIO_LIGHT}
@@ -989,8 +1003,15 @@ function LineupStage({
                 barely shows on a van; 0.25 darkens under the uppers, inside
                 the fridge and along the counter lip without dirtying walls. */}
             {/* Owner, 2026-12-14: the studio light left a grey wash, so the
-                grade lifts contrast and saturation until the finishes pop. */}
-            <color-grade-effect tonemapping="ACES_FILMIC" contrast={0.32} saturation={0.5} brightness={0.02} />
+                grade lifts contrast and saturation until the finishes pop. On
+                the exterior that crushed dark paint to black, so there it is
+                gentler. The light itself is in van-shell.ts. */}
+            <color-grade-effect
+              tonemapping="ACES_FILMIC"
+              contrast={view === "exterior" ? 0.2 : 0.32}
+              saturation={view === "exterior" ? 0.3 : 0.5}
+              brightness={view === "exterior" ? 0 : 0.02}
+            />
             <ssao-effect
               strength={4}
               ref={(el: HTMLElement | null) => {
@@ -1011,7 +1032,7 @@ function LineupStage({
             />
           </effect-composer>
         )}
-        {garage &&
+        {garage && view !== "exterior" &&
           TRAYS.map(({ n, z }) => (
             <button
               key={n}
@@ -1028,7 +1049,7 @@ function LineupStage({
               <span aria-hidden="true" className="relative h-3.5 w-3.5 rounded-full bg-gold ring-2 ring-white shadow" />
             </button>
           ))}
-        {actions.map((a) => {
+        {view !== "exterior" && actions.map((a) => {
           const on = acted.includes(a.id);
           return (
             <button
@@ -1251,6 +1272,14 @@ function LegendIcon({ kind }: { kind: string }) {
 /* Where the camera sits for each modular step: behind for the bed, across
  * the aisle for the driver side, and from the cab for the passenger side,
  * where looking across the aisle the driver-side cabinets would block it. */
+/* With the exterior on, the camera stands back to take in the whole van. */
+const SHELL_ORBIT = "48deg 76deg 140%";
+const SHELL_TILT = "68deg 140%";
+const SHELL_TARGET = "3.3m 0.55m -1.351m";
+const SHELL_VIEWS: [ShellView, string][] = [["exterior", "Exterior"], ["both", "See-Through"], ["interior", "Interior"]];
+/* The workbook upgrade that is the rack in the exterior drawing. */
+const SAFARI_RACK = "RF22";
+
 const STAGE_ORBIT: Record<number, string> = {
   [BED_STEP]: "-40deg 64deg 70%",
   [DRIVER_STEP]: "-20deg 52deg 75%",
@@ -1288,12 +1317,13 @@ const phaseOf = (code: string) =>
   /^BC/.test(code) ? "Bed" : /^(SH|LR)/.test(code) ? "Driver Side" : /^(PK|FT|PI|PU)/.test(code) ? "Passenger Side" : "Extras";
 
 /** The pieces in the van at a step: the choices so far, plus the standard
- * kitchen once the passenger side is the subject or has been chosen (so a
- * restored link never shows uppers floating over nothing). Every bed is
+ * kitchen once the passenger side is the subject or has been chosen, or a
+ * cooktop or cutting board needs a counter to sit in (so nothing floats). Every bed is
  * part of its own model's chassis, so the bed itself is never a piece. */
 function stageCodes(layout: Layout, step: number) {
   const picked = SLOTS.map((s) => layout.picks[s.id]).filter((c): c is string => !!c && !c.startsWith("BD"));
-  const kitchen = step >= PASSENGER_STEP || layout.picks.PI || layout.picks.PU;
+  const onCounter = layout.extras.some((c) => c === "ST01" || c === "CB01");
+  const kitchen = step >= PASSENGER_STEP || layout.picks.PI || layout.picks.PU || onCounter;
   return [...picked, ...(kitchen ? standardFor(layout).map((p) => p.code) : []), ...layout.extras];
 }
 
@@ -2561,13 +2591,19 @@ function StepDesigner({
   const picked = upgrades.filter((o) => build.selected.includes(o.id)).length;
   const toggle = (id: string) => setBuild((b) => toggleOption(catalog, b, id));
   const living = livingRoomsFor(layout);
+  /* Choosing the van opens on its exterior; choosing what goes in it opens the
+   * van up. See-through is kept from step to step. */
+  const [view, setView] = useState<ShellView>(step < BED_STEP ? "exterior" : "interior");
+  const vanPaint = colorGroupsFor(catalog, "van")[0];
+  const vanColor = vanPaint?.choices.find((c) => c.id === build.colors[vanPaint.id]);
+  const finishes = colorGroupsFor(catalog, COLOR_CATEGORY);
 
   const sections: DesignSection[] = [
     {
       key: "van",
       step: LENGTH_STEP,
       label: "Your Van",
-      summary: van ? `${vanLabel(van)}, ${hasAwd ? "AWD" : "2WD"}` : "Not chosen",
+      summary: van ? [vanLabel(van), hasAwd ? "AWD" : "2WD", vanColor?.name].filter(Boolean).join(", ") : "Not chosen",
       subs: [
         {
           label: "Van",
@@ -2588,6 +2624,23 @@ function StepDesigner({
               ],
               selected: [hasAwd ? awd.id : "2WD"],
               onPick: (c: string) => (c === awd.id) !== hasAwd && toggle(awd.id),
+            }]
+          : []),
+        ...(van && vanPaint
+          ? [{
+              label: vanPaint.name,
+              rows: [],
+              selected: [],
+              content: (
+                <Swatches
+                  group={vanPaint}
+                  value={vanColor?.id}
+                  onPick={(id) => {
+                    setBuild((b) => setColor(b, vanPaint.id, id));
+                    if (view === "interior") setView("exterior");
+                  }}
+                />
+              ),
             }]
           : []),
         {
@@ -2668,8 +2721,8 @@ function StepDesigner({
       key: "colors",
       step: COLORS_STEP,
       label: "Colors",
-      summary: catalog.colorGroups.map((g) => g.choices.find((c) => c.id === build.colors[g.id])?.name).filter(Boolean).join(" · ") || "Choose your colors",
-      subs: catalog.colorGroups.map((g, n) => ({
+      summary: finishes.map((g) => g.choices.find((c) => c.id === build.colors[g.id])?.name).filter(Boolean).join(" · ") || "Choose your colors",
+      subs: finishes.map((g, n) => ({
         label: g.name,
         rows: [],
         selected: [],
@@ -2699,7 +2752,12 @@ function StepDesigner({
         ],
         selected: build.selected,
         multi: true,
-        onPick: (id: string) => { toggle(id); passed("equipment", 0); },
+        onPick: (id: string) => {
+          // A rack goes on the roof: show it there.
+          if (id === SAFARI_RACK && !build.selected.includes(id)) setView("exterior");
+          toggle(id);
+          passed("equipment", 0);
+        },
         hint: n === 0 ? { seq: "equipment", i: 0, lines: ["Choose any upgrades.", "Many items are included", "in your standard build."] } : undefined,
       })),
     },
@@ -2740,9 +2798,13 @@ function StepDesigner({
   const keyOf = (s: number) => sections.find((x) => x.step === s)?.key ?? "bed";
   const [open, setOpen] = useState(keyOf(step));
   const [was, setWas] = useState(step);
+  const [rack, setRack] = useState(false);
+  const [tires, setTires] = useState(false);
   if (was !== step) {
     setWas(step);
     setOpen(keyOf(step));
+    if (step < BED_STEP) setView("exterior");
+    else if (view === "exterior") setView("interior");
   }
   const at = Math.max(0, sections.findIndex((x) => x.key === open));
   const next = sections[at + 1];
@@ -2796,6 +2858,17 @@ function StepDesigner({
   const [hidden, setHidden] = useState<string[]>([]);
   const shownStep = Math.min(Math.max(step, BED_STEP), EXTRAS_STEP);
   const codes = stageCodes(layout, shownStep).filter((c) => !hidden.includes(phaseOf(c)));
+  /* A piece picked behind the closed exterior would change nothing on screen. */
+  const inside = JSON.stringify([layout, build.colors]);
+  const [wasInside, setWasInside] = useState(inside);
+  if (wasInside !== inside) {
+    setWasInside(inside);
+    // Not when a saved build arrives with its step: that opens on the interior.
+    if (view === "exterior" && was === step && step >= BED_STEP) setView("both");
+  }
+  /* The rack and the Pop-Top want the same roof: the Pop-Top wins on screen. */
+  const popTop = codes.includes("PT01");
+  const racked = !popTop && (rack || build.selected.includes(SAFARI_RACK));
 
   const frame = useRef<HTMLDivElement>(null);
   const [big, setBig] = useState(false);
@@ -2829,15 +2902,47 @@ function StepDesigner({
           codes={codes}
           orbit={STAGE_ORBIT[shownStep].replace(/\S+%$/, "100%")}
           paint={Object.fromEntries(
-            catalog.colorGroups.flatMap((g) => {
+            finishes.flatMap((g) => {
               const c = g.choices.find((x) => x.id === build.colors[g.id]);
               return c ? [[g.id, { hex: c.hex, grain: Boolean(c.hex2), ref: g.choices[0].hex }]] : [];
             }),
           )}
           fill
           big={big}
+          shell={{ view, rack: racked, tires, paint: vanColor?.hex }}
           onToggleBig={toggleBig}
         />
+        <div className="absolute inset-x-0 bottom-3 z-10 flex flex-col items-center gap-2 px-3 text-xs font-semibold sm:bottom-28 xl:bottom-[4.5rem] short:bottom-2">
+          {view !== "interior" && (
+            <div role="group" aria-label="Preview on the exterior" className="flex gap-1.5">
+              {([["Safari Roof Rack", racked, setRack], ["All-Terrain Tires", tires, setTires]] as const).map(([label, on, set]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={label === "Safari Roof Rack" && (popTop || build.selected.includes(SAFARI_RACK))}
+                  onClick={() => set(!on)}
+                  className={`rounded-full border px-3 py-1.5 shadow-sm transition-colors ${on ? "border-navy bg-navy text-white" : "border-line bg-white/90 text-steel enabled:hover:border-steel disabled:opacity-60"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div role="group" aria-label="Van view" className="flex rounded-full bg-white/95 p-1 shadow ring-1 ring-line">
+            {SHELL_VIEWS.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                onClick={() => setView(id)}
+                className={`rounded-full px-4 py-2 transition-colors short:py-1.5 ${view === id ? "bg-gold text-navy" : "text-steel hover:text-navy"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         {step < BED_STEP && <BuildFacts />}
         {/* A phone held upright: turned on its side it gets the desktop layout (owner, 2026-12-21). */}
         <p className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-navy shadow ring-1 ring-line sm:hidden landscape:hidden">
@@ -3139,35 +3244,34 @@ function BuildFacts() {
   );
 }
 
-/** A colour group as round swatches, the chosen one ringed, its name below. */
+/** A colour group as round glossy swatches, each with its name, under tier
+ * headings where the group has them (van paint). */
 function Swatches({ group, value, onPick }: { group: ColorGroup; value?: string; onPick: (id: string) => void }) {
-  const chosen = group.choices.find((c) => c.id === value);
+  const tiers = [...new Set(group.choices.map((c) => c.tier))];
   return (
-    <div className="px-3 pb-3">
-      <div role="radiogroup" aria-label={group.name} className="grid grid-cols-4 overflow-hidden rounded-lg border border-black/10">
-        {group.choices.map((c) => {
-          const on = c.id === value;
-          return (
-            <button
-              key={c.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={c.name}
-              title={c.name}
-              onClick={() => onPick(c.id)}
-              className={`-mb-px -mr-px flex aspect-square items-center justify-center border-b border-r border-black/10 transition-colors hover:bg-offwhite ${on ? "relative z-10 outline outline-2 -outline-offset-2 outline-gold" : ""}`}
-            >
-              <span
-                className="block size-3/5 rounded-full shadow-inner ring-1 ring-black/10"
-                style={{ background: c.hex2 ? `linear-gradient(135deg, ${c.hex} 50%, ${c.hex2} 50%)` : c.hex }}
-              />
-            </button>
-          );
-        })}
-      </div>
-      <p className="mt-2 text-sm font-semibold text-navy">{chosen?.name ?? "Choose a color"}</p>
+    <div role="radiogroup" aria-label={group.name} className="px-3 pb-3">
       <p className="text-xs text-steel">{group.blurb}</p>
+      {tiers.map((tier) => (
+        <div key={tier ?? ""} className="mt-3">
+          {tier && <p className="mb-2 text-xs font-semibold text-navy">{tier}</p>}
+          <div className="grid grid-cols-4 gap-x-1 gap-y-3">
+            {group.choices.filter((c) => c.tier === tier).map((c) => {
+              const on = c.id === value;
+              return (
+                <button key={c.id} type="button" role="radio" aria-checked={on} onClick={() => onPick(c.id)} className="group flex flex-col items-center gap-1.5">
+                  <span
+                    className={`block size-12 rounded-full ring-offset-2 transition-shadow ${on ? "ring-2 ring-gold" : "ring-1 ring-black/15 group-hover:ring-2 group-hover:ring-steel/50"}`}
+                    style={{ background: `${SHEEN}, ${c.hex2 ? `linear-gradient(135deg, ${c.hex} 50%, ${c.hex2} 50%)` : c.hex}` }}
+                  />
+                  <span className={`text-center text-[11px] leading-tight ${on ? "font-semibold text-navy" : "text-steel"}`}>{c.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
+/* The light falling across a swatch, brightest along a diagonal edge. */
+const SHEEN = "linear-gradient(152deg, rgba(255,255,255,.08) 8%, rgba(255,255,255,.42) 49%, transparent 51%)";

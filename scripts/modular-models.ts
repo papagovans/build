@@ -18,16 +18,23 @@
  * nothing passes through anything. Every piece starts hidden; the bed travels
  * with the chassis, since each model has exactly one.
  *
- * Output is in the frame of the October lineup sheet (lineup 1, which was
- * the Pyrenees), so the site's camera and garage-tray dots carry over:
- * floor at y 0.117, the van's centre line at z -1.364, the driver-side wall
- * at z -2.240, the passenger wall at z -0.462, the rear of the van at x 0.025
- * and the cab seats at x 4.42 to 5.09.
+ * Where a piece goes is read from the drawing, never decided here (owner,
+ * 2026-12-22: "align exactly like the original SketchUp file"). Every sheet
+ * marks the van with a reference circle, and every piece with its own copy of
+ * that same circle. Lay a piece's circle on the van's and the piece is
+ * installed: its position is where it is drawn, less the distance between the
+ * two circles. The circles are on the hidden Labels tag, which exports them as
+ * empty nodes, position intact. Circles and pieces pair up left to right in
+ * each row; if they do not pair, the script stops. Then run
  *
- * ponytail: where a piece goes is a rule per code (PLACE below), measured on
- * this chassis. A new piece needs one line there or it is left out with a
- * warning; a different chassis needs the numbers re-measured. DEBUG=1 prints
- * every piece's box.
+ *   npm run check-alignment -- "<Master File>.glb"
+ *
+ * which measures the finished files against the drawing, piece by piece.
+ *
+ * Output is in the frame of the October lineup sheet (lineup 1, which was
+ * the Pyrenees), so the site's camera carries over: the chassis starts at
+ * x 0.0254, y 0 (floor 0.1175) and z -2.240 (the driver-side wall; the
+ * passenger wall is at -0.462). DEBUG=1 prints every piece's box.
  */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,52 +50,11 @@ if (!input || !outDir) {
   process.exit(1);
 }
 
-/* The van frame (see the header). */
-const FLOOR = 0.117;
-const VAN_REAR = 0.025;
-const CENTRE = -1.364;
-const DS_WALL = -2.24;
-const PS_WALL = -0.462;
-const BED_REAR = 0.08; // every bed's back edge, 55 mm in from the rear doors
-const CAB = 4.42; // the back of the cab seats
-const SEATS_MID = 4.755;
-/* Where each counter's insert bay is centred, from its own start: measured
- * off the dividers inside each one. The long counter has a 381 mm cabinet
- * before its bay; the others start with the bay. */
-const BAY_MID: Record<string, number> = { PK01: 0.6475, PK02: 0.1905, PK03: 0.381 };
-const SINK_FROM_END = 0.2585; // the same on all three counters
-
 type Box = { min: number[]; max: number[] };
-type Sheet = {
-  bed: string;
-  bedLen: number;
-  bedFront: number;
-  lineStart: number;
-  width: (code: string) => number;
-  counter: { code: string; len: number };
-};
-/* code -> where its left (rear) edge goes in the van, or its middle. */
-const PLACE: Record<string, (s: Sheet, w: number) => { at?: number; mid?: number }> = {
-  BC: (s) => ({ at: s.bedFront }),
-  SH: (s) => ({ at: s.lineStart }),
-  LRSH: (s) => ({ at: s.lineStart + s.width("SHY") }),
-  LRNSH: (s) => ({ at: s.lineStart + s.width("SHN") }),
-  PK: (s) => ({ at: s.lineStart }),
-  PI: (s) => ({ mid: s.lineStart + BAY_MID[s.counter.code] }),
-  // Uppers end at the cab, just short of the overhead shelf, on every bed.
-  PU: (_, w) => ({ at: CAB + 0.012 - w }),
-  FT: (s) => ({ at: s.lineStart + s.counter.len }), // hinged to the counter's far end
-  // Drops into the counter over the insert, kept 30 mm in from its start.
-  ST: (s, w) => ({ mid: s.lineStart + Math.max(BAY_MID[s.counter.code], w / 2 + 0.03) }),
-  CB: (s) => ({ mid: s.lineStart + s.counter.len - SINK_FROM_END }),
-  SC: (s) => ({ mid: BED_REAR + s.bedLen / 2 }),
-  OC: (s) => ({ mid: BED_REAR + s.bedLen / 2 }),
-  WN: (s) => ({ mid: BED_REAR + s.bedLen / 2 }),
-  SS: () => ({ at: 0.071 }), // under the bed, rear edge just inside the doors
-  OHS: () => ({ mid: SEATS_MID }),
-  PT: (_, w) => ({ at: CAB - w }), // front edge at the back of the cab
-};
-const family = (code: string) => /^(LRN?SH|[A-Z]+?)(?=\d)|^SH/.exec(code)![0];
+/** Where the chassis's own rear, bottom, driver-side corner goes (see the header). */
+const VAN = [0.0254, 0, -2.2403];
+/** Rows are drawn exactly 250 in apart down the sheet: van, driver, passenger, extras. */
+const ROW = 6.35;
 
 /* Start and end at rest speed, no overshoot: same curves as before. */
 const DROP = 1.4;
@@ -113,6 +79,43 @@ const chassisZ = all.filter((p) => p.code === "S170").map((p) => p.box.min[2]).s
 if (chassisZ.length < 1) throw new Error("no chassis (a component named S170-...) found");
 /** The sheet a piece belongs to: the nearest chassis above it on the page. */
 const sheetOf = (b: Box) => chassisZ.filter((z) => z <= b.min[2] + 1).pop()!;
+
+/** Every empty node on the sheet: circles, captions, "OR"s. */
+const marks: number[][] = [];
+master.getRoot().listScenes()[0].traverse((n) => {
+  if (!n.getMesh() && !n.listChildren().length) marks.push(n.getWorldTranslation());
+});
+
+/** How far each piece on a sheet is drawn from where it is installed. */
+function shifts(chassis: Box, parts: { code: string; box: Box }[]) {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.002;
+  // The van's circle: the one mark beside the van that has a bed circle level with it.
+  const van = marks
+    .filter((m) => m[2] > chassis.max[2] && m[2] < chassis.max[2] + 2 && m[0] > chassis.min[0] && m[0] < chassis.max[0])
+    .find((m) => marks.some((o) => o !== m && near(o[2], m[2]) && o[0] > chassis.max[0]));
+  if (!van) throw new Error("no reference circle beside the van");
+  const out = new Map<string, number[]>([["S170", [0, 0, 0]]]);
+  for (let r = 0; r < 4; r++) {
+    const circles = marks
+      .filter((m) => m !== van && near(m[2], van[2] + r * ROW))
+      .sort((a, b) => a[0] - b[0])
+      .filter((m, i, a) => !i || !near(m[0], a[i - 1][0])); // one circle on the Kaibab is drawn twice
+    const row = parts
+      .filter((p) => p.code !== "S170" && Math.floor((p.box.min[2] - chassis.min[2] + 0.5) / ROW) === r)
+      .sort((a, b) => a.box.min[0] - b.box.min[0]);
+    // Pieces drawn in one van share its circle: the slide-out under the bed windows.
+    const spots: (typeof row)[] = [];
+    for (const p of row) {
+      const last = spots.at(-1);
+      if (last && p.box.min[0] - last[0].box.min[0] < 0.5) last.push(p);
+      else spots.push([p]);
+    }
+    if (spots.length !== circles.length)
+      throw new Error(`row ${r + 1}: ${circles.length} circles for ${spots.length} pieces (${row.map((p) => p.code).join(" ")})`);
+    spots.forEach((spot, i) => spot.forEach((p) => out.set(p.code, circles[i].map((v, k) => v - van[k]))));
+  }
+  return out;
+}
 
 const actions: Record<string, unknown[]> = {};
 for (const z0 of chassisZ) {
@@ -192,50 +195,20 @@ for (const z0 of chassisZ) {
     }
   });
   const bed = one((c) => /^BD\d/.test(c), "bed");
-  const counter = one((c) => /^PK\d/.test(c), "kitchenette counter");
-  const len = (b: Box) => b.max[0] - b.min[0];
-  const caps = parts.some((p) => /^BC\d/.test(p.code));
-  const bedLen = len(bed.box);
-  const bedFront = BED_REAR + bedLen;
-  const s: Sheet = {
-    bed: bed.code,
-    bedLen,
-    bedFront,
-    lineStart: bedFront + (caps ? len(one((c) => /^BC\d/.test(c), "bed cap").box) : 0),
-    width: (code) => len(one((c) => c === code, code).box),
-    counter: { code: counter.code, len: len(counter.box) },
-  };
-
-  /* Rows, by distance below the chassis on the sheet, and the z each row's
-   * reference line maps to: driver pieces stand with their backs on the
-   * driver wall, passenger pieces with their backs on the passenger wall,
-   * and the extras row is drawn across the van about the overhead shelf. */
-  const row = (b: Box) => {
-    const d = b.min[2] - z0;
-    return d < 3 ? "van" : d < 10 ? "ds" : d < 16 ? "ps" : "ex";
-  };
-  const rowParts = (r: string) => parts.filter((p) => row(p.box) === r);
-  const dsBack = Math.min(...rowParts("ds").map((p) => p.box.min[2]));
-  const psBack = Math.max(...rowParts("ps").filter((p) => /^PI\d/.test(p.code)).map((p) => p.box.max[2]));
-  const exMid = (() => {
-    const b = one((c) => c === "OHS1", "overhead shelf").box;
-    return (b.min[2] + b.max[2]) / 2;
-  })();
-  const vanMid = (chassis.box.min[2] + chassis.box.max[2]) / 2;
-  const dz = { van: CENTRE - vanMid, ds: DS_WALL - dsBack, ps: PS_WALL - psBack, ex: CENTRE + 0.013 - exMid };
-  const dy = FLOOR - bed.box.min[1];
+  const shift = shifts(chassis.box, parts);
+  /** Sheet to van: undo the piece's shift, then the chassis's corner goes to VAN. */
+  const moveOf = (p: Part) => shift.get(p.code)!.map((v, k) => VAN[k] - chassis.box.min[k] - v) as [number, number, number];
 
   /* The chassis and its bed: one node, always shown. */
   const ch = doc.createNode("Chassis - Sprinter 170");
   scene.addChild(ch);
-  const move = (p: Part, dx: number, dzz: number, to: Node) => {
+  const mount = (p: Part) => {
     scene.removeChild(p.n);
-    p.n.setTranslation(add(p.n.getTranslation(), [dx, dy, dzz]));
-    to.addChild(p.n);
+    ch.addChild(p.n.setTranslation(add(p.n.getTranslation(), moveOf(p))));
   };
-  move(chassis, VAN_REAR - chassis.box.min[0], dz.van, ch);
+  mount(chassis);
   const bedSheetT = bed.n.getTranslation();
-  move(bed, BED_REAR - bed.box.min[0], dz.van, ch);
+  mount(bed);
 
   /* The garage slide-out's two trays are its children: lift them out now,
    * in sheet space, so each can slide on its own (splitTrays). */
@@ -253,36 +226,27 @@ for (const z0 of chassisZ) {
   const pieces: { code: string; wrapper: Node; inner: Node; rest: number[]; part: Part }[] = [];
   for (const p of parts) {
     if (p === chassis || p === bed) continue;
-    const rule = PLACE[family(p.code)];
-    if (!rule) {
-      console.warn(`${s.bed} ${p.code}: no install position in PLACE yet, left out`);
-      p.n.dispose();
-      continue;
-    }
-    const w = len(p.box);
-    const r = rule(s, w);
-    const dx = (r.at ?? r.mid! - w / 2) - p.box.min[0];
-    const dzz = dz[row(p.box) as keyof typeof dz];
-    const rest = [p.box.min[0] + dx + w / 2, (p.box.min[1] + p.box.max[1]) / 2 + dy, (p.box.min[2] + p.box.max[2]) / 2 + dzz];
+    const d = moveOf(p);
+    const rest = [0, 1, 2].map((k) => (p.box.min[k] + p.box.max[k]) / 2 + d[k]);
     const wrapper = doc.createNode(p.code).setTranslation(rest as [number, number, number]).setScale([0, 0, 0]);
-    const inner = doc.createNode(`${p.code} offset`).setTranslation([dx - rest[0], dy - rest[1], dzz - rest[2]]);
+    const inner = doc.createNode(`${p.code} offset`).setTranslation([d[0] - rest[0], d[1] - rest[1], d[2] - rest[2]]);
     scene.removeChild(p.n);
     scene.addChild(wrapper.addChild(inner.addChild(p.n)));
     pieces.push({ code: p.code, wrapper, inner, rest, part: p });
-    if (process.env.DEBUG) console.log(`  ${p.code}: x ${(p.box.min[0] + dx).toFixed(3)} to ${(p.box.max[0] + dx).toFixed(3)}, z ${(p.box.min[2] + dzz).toFixed(3)} to ${(p.box.max[2] + dzz).toFixed(3)}`);
+    if (process.env.DEBUG) console.log(`  ${p.code}: ${[0, 1, 2].map((k) => `${"xyz"[k]} ${(p.box.min[k] + d[k]).toFixed(4)} to ${(p.box.max[k] + d[k]).toFixed(4)}`).join(", ")}`);
   }
   const dupes = pieces.map((p) => p.code).filter((c, i, a) => a.indexOf(c) !== i);
-  if (dupes.length) throw new Error(`${s.bed}: drawn twice on one sheet: ${dupes.join(", ")}`);
+  if (dupes.length) throw new Error(`${bed.code}: drawn twice on one sheet: ${dupes.join(", ")}`);
   animate(doc, pieces);
   splitTrays(doc, pieces, trays);
   const bedShift = add(bed.n.getTranslation(), [0, 0, 0]).map((x, i) => x - bedSheetT[i]) as V3;
-  actions[s.bed] = mountActions(doc, rigged, s.bed, ch, bedShift, pieces);
+  actions[bed.code] = mountActions(doc, rigged, bed.code, ch, bedShift, pieces);
 
   const graded = join(mkdtempSync(join(tmpdir(), "modular-models-")), "graded.glb");
   await io.write(graded, doc);
-  const out = join(outDir, `sprinter-170-${s.bed}.glb`);
+  const out = join(outDir, `sprinter-170-${bed.code}.glb`);
   compressForWeb(graded, out);
-  console.log(`${out}: ${s.bed}, bed ${bedLen.toFixed(3)} m, line starts x ${s.lineStart.toFixed(3)}, ${pieces.length} pieces: ${pieces.map((p) => p.code).join(" ")}`);
+  console.log(`${out}: ${pieces.length} pieces: ${pieces.map((p) => p.code).join(" ")}`);
 }
 /* The site reads where each moving part's dot goes, and how it travels. */
 writeFileSync(new URL("../lib/model-actions.json", import.meta.url), JSON.stringify(actions) + "\n");

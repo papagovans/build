@@ -15,7 +15,9 @@
     "set-password": "tsx scripts/set-password.ts",
     "backup:all": "bash scripts/backup-all.sh",
     "van-model": "tsx scripts/van-model.ts",
-    "modular-models": "tsx scripts/modular-models.ts"
+    "modular-models": "tsx scripts/modular-models.ts",
+    "check-alignment": "tsx scripts/check-alignment.ts",
+    "exterior-model": "tsx scripts/exterior-model.ts"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "^3.90.1",

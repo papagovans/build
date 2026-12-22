@@ -211,27 +211,68 @@ inserts and uppers follow their counter. Buyers see the same name; the code
 says which size. Changing the bed drops any pick the new bed has no room for.
 
 The models come from one SketchUp master, `Interior Floor Plans Website
-Builder (Master File) v3.skp` in `Team Papago Dropbox/Jerry Suhrstedt/Papago/
-Van Builder App/sketchup-drawings/2027 Floor Plans/`: five sheets, one per
+Builder (Master File) v4` (in `Team Papago Dropbox/Jerry Suhrstedt/Papago/
+Van Builder App/sketchup-drawings/2027 Floor Plans/`): five sheets, one per
 bed, each the van and its bed, then rows for the driver side, passenger side
 and extras. Hide the **Labels** tag, export the whole file as one .glb into
 `floor-plan-exports/` (gitignored: 70 MB), then:
 
 ```bash
-npm run modular-models -- "floor-plan-exports/<Master File> v3.glb" public/models
+npm run modular-models -- "floor-plan-exports/<Master File> v4.glb" public/models
+npm run check-alignment -- "floor-plan-exports/<Master File> v4.glb"
 ```
 
-which writes `public/models/sprinter-170-BD01.glb` to `-BD05.glb`. Each piece
-is a SketchUp component whose Definition is named code first
+The first writes `public/models/sprinter-170-BD01.glb` to `-BD05.glb`. Each
+piece is a SketchUp component whose Definition is named code first
 (`PI01-Drawers`; the code is everything before the first dash or space) with
-the customer description in its Description. Where each piece goes is a rule
-per code family in `PLACE` at the top of `scripts/modular-models.ts`, measured
-from that bed's front edge and its own counter; a new family needs one line
-there or it is left out with a warning (`DEBUG=1` prints every piece). On the
-four longer beds the shower plus a living room reaches about 30 cm past the
-back of the cab seats: that is how they are drawn. Each piece gets
-`<code>-in` (drops in from above and settles) and `<code>-out`, and the
-viewer runs several at once, so changing one choice only moves that piece.
+the customer description in its Description.
+
+**SketchUp decides where every piece goes; the code never does** (owner,
+2026-12-22). Each sheet marks the van with a reference circle, and each piece
+with its own copy of that circle. Lay the piece's circle on the van's and the
+piece is installed. The circles sit on the hidden Labels tag, which still
+exports their positions. So to move a piece on the site, move it relative to
+its circle in SketchUp and re-export. A new piece needs its own circle, level
+with the others in its row; circles and pieces pair up left to right, and the
+script stops if they do not pair. `check-alignment` then measures the finished
+files against the drawing and fails on anything more than 1 mm out (last run:
+106 pieces, worst 0.05 mm).
+
+Each piece gets `<code>-in` (drops in from above and settles) and
+`<code>-out`, and the viewer runs several at once, so changing one choice only
+moves that piece.
+
+**The exterior** (owner, 2026-12-22). The 3D view has three settings:
+Exterior, See-Through (the van as a faint shell around the build) and
+Interior. Your Van and Your Info open on Exterior, Bed onward on Interior. The
+shell is its own file, loaded once and shared by all five beds
+(`components/van-shell.ts`), made from the exterior drawing with:
+
+```bash
+npm run exterior-model -- "floor-plan-exports/Van Exterior 12-22-2026.glb" public/models/sprinter-170-exterior.glb
+```
+
+**Exterior Color** (owner, 2026-12-22) sits on Your Van, under the drivetrain:
+the 22 factory paints on Mercedes' US configurator for the 2027 Sprinter Cargo
+Van, in its three tiers (`VAN_PAINT` in `lib/catalog.ts`). It is an ordinary
+colour group, so it rides in `?b=` and prints on the Build Sheet. All $0 for
+now; Mercedes' own upcharges ($776 and $1,231) are in the comment there and
+need workbook rows when prices return. The exterior view has its own colour
+grade, because the interior's crushed dark paint to black. The bed window
+flares always take the van's colour (`paintFlares()`).
+
+**The light** (owner, 2026-12-22) comes from the viewer's upper left and casts
+real shadows, inside and out: `addLight()` in `components/van-shell.ts`, with
+its brightness in `INSIDE` and `OUTSIDE` above it. It follows the camera, so
+the side of the van facing you is always the lit one.
+
+The rack and the wheels float in and out like the interior pieces (`float()`
+in `van-shell.ts`), on the same timing.
+
+It is lined up on the wheel wells and the centre line. Its height (`UP` in
+`scripts/exterior-model.ts`) is a judgement, because no drawing has the shell
+and the interior together. The Safari rack follows upgrade `RF22`; the
+all-terrain tires are a preview only, with no upgrade in the workbook.
 
 **Moving parts** (owner, 2026-12-15). The converter also rigs what a buyer
 can work: the fold-out table and the board below the counter flip up, the

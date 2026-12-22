@@ -186,6 +186,8 @@ export interface ColorChoice {
   hex: string;
   hex2?: string;
   price: number;
+  /** Heading the swatch sits under, where a group has them (van paint). */
+  tier?: string;
 }
 
 export interface ColorGroup {
@@ -196,10 +198,48 @@ export interface ColorGroup {
   choices: ColorChoice[];
 }
 
+/* Van paint: every colour and tier in Mercedes' US configurator for the 2027
+ * Sprinter cargo van (mbvans.com, read 2026-12-22), hexes sampled from its
+ * swatches. Mercedes charges $0 for Standard, $776 for Premium ($1,231 for
+ * Black Blue and Jet Black) and $1,231 for Premium Metallic. They stay $0 here
+ * until the pricing workbook carries them, since every price comes from there.
+ * ponytail: Sprinter only; give it per-make lists when Ford or Ram returns. */
+const VAN_PAINT: ColorGroup = {
+  id: "exterior",
+  categoryId: "van",
+  name: "Exterior Color",
+  blurb: "Factory paint from Mercedes-Benz",
+  choices: [
+    { id: "exterior-arctic-white", name: "Arctic White", hex: "#f2f2f2", price: 0, tier: "Standard" },
+    { id: "exterior-blue-grey", name: "Blue Grey", hex: "#646e78", price: 0, tier: "Standard" },
+    { id: "exterior-pebble-grey", name: "Pebble Grey", hex: "#c6beb1", price: 0, tier: "Standard" },
+    { id: "exterior-steel-blue", name: "Steel Blue", hex: "#1a2d4a", price: 0, tier: "Standard" },
+    { id: "exterior-aqua-green", name: "Aqua Green", hex: "#395b5f", price: 0, tier: "Standard" },
+    { id: "exterior-velvet-red", name: "Velvet Red", hex: "#4e2529", price: 0, tier: "Standard" },
+    { id: "exterior-jupiter-red", name: "Jupiter Red", hex: "#b03021", price: 0, tier: "Standard" },
+    { id: "exterior-grey-white", name: "Grey White", hex: "#f4f1ea", price: 0, tier: "Premium" },
+    { id: "exterior-silver-grey", name: "Silver Grey", hex: "#bcbbc0", price: 0, tier: "Premium" },
+    { id: "exterior-stone-grey", name: "Stone Grey", hex: "#b5b0aa", price: 0, tier: "Premium" },
+    { id: "exterior-graphite-grey", name: "Graphite Grey", hex: "#69686e", price: 0, tier: "Premium" },
+    { id: "exterior-vanda-blue", name: "Vanda Blue", hex: "#314665", price: 0, tier: "Premium" },
+    { id: "exterior-brilliant-blue", name: "Brilliant Blue", hex: "#4d88bb", price: 0, tier: "Premium" },
+    { id: "exterior-calcite-yellow", name: "Calcite Yellow", hex: "#deb863", price: 0, tier: "Premium" },
+    { id: "exterior-sunset-red", name: "Sunset Red", hex: "#c03b20", price: 0, tier: "Premium" },
+    { id: "exterior-black-blue", name: "Black Blue", hex: "#111423", price: 0, tier: "Premium" },
+    { id: "exterior-jet-black", name: "Jet Black", hex: "#1a1a1a", price: 0, tier: "Premium" },
+    { id: "exterior-hightech-silver", name: "Hightech Silver", hex: "#98a2ab", price: 0, tier: "Premium Metallic" },
+    { id: "exterior-obsidian-black", name: "Obsidian Black", hex: "#191919", price: 0, tier: "Premium Metallic" },
+    { id: "exterior-selenite-grey", name: "Selenite Grey", hex: "#797d80", price: 0, tier: "Premium Metallic" },
+    { id: "exterior-tenorite-grey", name: "Tenorite Grey", hex: "#4e5159", price: 0, tier: "Premium Metallic" },
+    { id: "exterior-cavansite-blue", name: "Cavansite Blue", hex: "#1c2944", price: 0, tier: "Premium Metallic" },
+  ],
+};
+
 /* Placeholder colours (owner, 2026-12-21): made up until Papago picks the
  * real ones. The first in each group is the default. Ids ride in `?b=`, so
  * renaming one later only drops that pick back to the default. */
 export const COLOR_GROUPS: ColorGroup[] = [
+  VAN_PAINT,
   {
     id: "cabinetry",
     categoryId: "finishes",
