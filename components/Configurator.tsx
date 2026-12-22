@@ -1008,8 +1008,8 @@ function LineupStage({
                 gentler. The light itself is in van-shell.ts. */}
             <color-grade-effect
               tonemapping="ACES_FILMIC"
-              contrast={view === "exterior" ? 0.2 : 0.32}
-              saturation={view === "exterior" ? 0.3 : 0.5}
+              contrast={view === "exterior" ? 0.06 : 0.32}
+              saturation={view === "exterior" ? 0.2 : 0.5}
               brightness={view === "exterior" ? 0 : 0.02}
             />
             <ssao-effect
